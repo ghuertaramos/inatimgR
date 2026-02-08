@@ -1,0 +1,9 @@
+^\.github$
+^\.devcontainer$
+^\.vscode$
+^README\.Rmd$
+^.*\.Rproj$
+^data/.*
+^downloads/.*
+^examples/.*
+^\.Rproj\.user$

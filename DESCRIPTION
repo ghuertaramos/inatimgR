@@ -1,0 +1,22 @@
+Package: inatdlr
+Type: Package
+Title: Download iNaturalist Open Dataset Images and Metadata
+Version: 0.0.1
+Authors@R: c(person(given = "Your", family = "Name", role = c("aut","cre"), email = "you@example.com"))
+Description: Minimal tools to fetch iNaturalist Open Dataset metadata snapshots and selectively download images by photo id, license, and simple filters. Uses anonymous HTTPS (no AWS credentials required).
+License: MIT + file LICENSE
+URL: https://github.com/your-username/inatdlr
+BugReports: https://github.com/your-username/inatdlr/issues
+Encoding: UTF-8
+Depends: R (>= 4.1)
+Imports:
+    data.table,
+    curl,
+    fs,
+    cli,
+    glue
+Suggests:
+    duckdb,
+    DBI
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3

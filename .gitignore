@@ -1,0 +1,26 @@
+# R session files
+.Rhistory
+.RData
+.Ruserdata
+
+# RStudio
+.Rproj.user/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# R package build/check artifacts
+.Rcheck/
+*.tar.gz
+*.zip
+
+# vignettes / docs built locally
+inst/doc
+
+# Local data & downloads (only if you never want them tracked)
+data/
+downloads/
+
+# pkgdown site (if you use it)
+docs/

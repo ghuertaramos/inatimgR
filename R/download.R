@@ -1,0 +1,324 @@
+# Core helpers and downloader for the iNaturalist Open Dataset (AWS)
+
+#' @keywords internal
+OPENDATA_BASE <- "https://inaturalist-open-data.s3.amazonaws.com"
+
+#' @keywords internal
+VALID_SIZES <- c("square", "thumb", "small", "medium", "large", "original")
+
+#' @keywords internal
+LICENSE_ABBR <- list(
+  "cc0"          = "CC0",
+  "cc-by"        = "CC-BY",
+  "cc-by-sa"     = "CC-BY-SA",
+  "cc-by-nd"     = "CC-BY-ND",
+  "cc-by-nc"     = "CC-BY-NC",
+  "cc-by-nc-sa"  = "CC-BY-NC-SA",
+  "cc-by-nc-nd"  = "CC-BY-NC-ND"
+)
+#' @keywords internal
+STATIC_BASE <- "https://static.inaturalist.org"
+#' @keywords internal
+normalize_ext_vec <- function(ext, n, default = "jpg") {
+  if (is.null(ext) || length(ext) == 0L) {
+    ext <- rep(default, n)
+  } else {
+    if (length(ext) == 1L) ext <- rep(ext, n)
+    if (length(ext) != n) {
+      stop(
+        "normalize_ext_vec(): 'ext' must be length 1 or the same length as 'photo_id'. ",
+        "Got length(ext)=", length(ext), " and length(photo_id)=", n, "."
+      )
+    }
+  }
+  
+  ext <- tolower(as.character(ext))
+  ext[is.na(ext) | !nzchar(ext)] <- default
+  ext
+}
+
+#' Build a static.iNaturalist image URL
+#'
+#'   https://static.inaturalist.org/photos/{photo_id}/{size}.{ext}
+#'
+#' @keywords internal
+static_photo_url <- function(photo_id, size = "large", ext = "jpg") {
+  size <- match.arg(tolower(size), VALID_SIZES)
+  
+  photo_id <- as.integer(photo_id)
+  n <- length(photo_id)
+  
+  ext <- normalize_ext_vec(ext, n, default = "jpg")
+  
+  paste0(STATIC_BASE, "/photos/", photo_id, "/", size, ".", ext)
+}
+
+#' Build an iNaturalist Open Data image URL
+#'
+#'   {OPENDATA_BASE}/photos/{photo_id}/{size}.{ext}
+#'
+#' @keywords internal
+opendata_photo_url <- function(photo_id, size = "large", ext = "jpg") {
+  size <- match.arg(tolower(size), VALID_SIZES)
+  
+  photo_id <- as.integer(photo_id)
+  n <- length(photo_id)
+  
+  ext <- normalize_ext_vec(ext, n, default = "jpg")
+  
+  paste0(OPENDATA_BASE, "/photos/", photo_id, "/", size, ".", ext)
+}
+
+
+#' Generate attribution strings from metadata (vectorised)
+#'
+#' Follows the attribution guidance in the iNaturalist Open Dataset:
+#'
+#' - CC0: "name or login, no rights reserved (CC0)"
+#' - Other CC: "© name or login, some rights reserved (license abbreviation)"
+#'
+#' All arguments are vectorised and will be recycled to the same length.
+#'
+#' @param observer_name Character vector of observer names (may contain NA).
+#' @param observer_login Character vector of observer logins/handles (may contain NA).
+#' @param license_code Character vector of license codes (e.g. 'cc0','cc-by','cc-by-nc').
+#' @return Character vector of attribution strings.
+#' @export
+attribution <- function(observer_name  = NA_character_,
+                        observer_login = NA_character_,
+                        license_code   = NA_character_) {
+  # Establish common length with standard R recycling
+  n <- max(length(observer_name), length(observer_login), length(license_code))
+  if (n == 0L) return(character(0))
+  
+  observer_name  <- rep_len(observer_name,  n)
+  observer_login <- rep_len(observer_login, n)
+  license_code   <- rep_len(license_code,   n)
+  
+  # Choose "who" = name if present, otherwise login, otherwise "Unknown"
+  who <- ifelse(!is.na(observer_name) & nzchar(observer_name),
+                observer_name,
+                ifelse(!is.na(observer_login) & nzchar(observer_login),
+                       observer_login,
+                       "Unknown"))
+  
+  lc <- tolower(ifelse(is.na(license_code), "", license_code))
+  
+  out <- character(n)
+  
+  # CC0 case
+  is_cc0 <- lc == "cc0"
+  if (any(is_cc0)) {
+    out[is_cc0] <- sprintf("%s, no rights reserved (CC0)", who[is_cc0])
+  }
+  
+  # Non-CC0 / other codes
+  if (any(!is_cc0)) {
+    lc_non  <- lc[!is_cc0]
+    who_non <- who[!is_cc0]
+    
+    # Default abbreviation: uppercase license code
+    abbr_non <- toupper(lc_non)
+    
+    # Replace with known abbreviations from LICENSE_ABBR if available
+    known <- lc_non %in% names(LICENSE_ABBR)
+    if (any(known)) {
+      abbr_non[known] <- unlist(LICENSE_ABBR[lc_non[known]], use.names = FALSE)
+    }
+    
+    out[!is_cc0] <- sprintf("\u00A9 %s, some rights reserved (%s)", who_non, abbr_non)
+  }
+  
+  out
+}
+
+#' Filter a photos table by license and/or id
+#'
+#' Works with any table that has `photo_id` and `extension`. License information
+#' can be in 'license', 'license_code', or 'photo_license'.
+#'
+#' @param photos data.table with at least 'photo_id' and 'extension'.
+#' @param licenses Character vector of license codes to keep (lowercase).
+#'   If NULL, keep all licenses.
+#' @param photo_ids Optional numeric vector of photo_ids to keep.
+#' @param limit Optional integer; return only the first N rows after filtering.
+#' @return Filtered data.table with at least photo_id and extension.
+#' @export
+filter_photos <- function(photos,
+                          licenses  = NULL,
+                          photo_ids = NULL,
+                          limit     = NULL) {
+  stopifnot(data.table::is.data.table(photos))
+  dt <- data.table::copy(photos)
+  
+  # Normalize license column if present
+  lic_cols <- intersect(c("license", "license_code", "photo_license"), names(dt))
+  
+  if (!is.null(licenses)) {
+    licenses <- tolower(licenses)
+    if (!length(lic_cols)) {
+      cli::cli_alert_warning("No license column found; skipping license filter.")
+    } else {
+      lic_col <- lic_cols[1L]
+      dt <- dt[tolower(get(lic_col)) %in% licenses]
+    }
+  }
+  
+  if (!is.null(photo_ids)) {
+    dt <- dt[photo_id %in% photo_ids]
+  }
+  
+  if (!is.null(limit)) {
+    dt <- dt[seq_len(min(limit, .N))]
+  }
+  
+  dt[]
+}
+
+#' Download photos from the iNaturalist Open Dataset
+#'
+#' Given a table of photo ids and extensions (e.g. from [photos_from_rinat()]),
+#' download images directly from the iNaturalist Open Dataset S3 bucket.
+#'
+#' Shows a horizontal progress bar using the \pkg{cli} package.
+#'
+#' @param photos data.table with columns 'photo_id' and 'extension'.
+#'   Additional columns are ignored.
+#' @param dest_dir Directory to save files.
+#' @param size Image size ('square','thumb','small','medium','large','original').
+#' @param overwrite Overwrite files if already present.
+#' @param timeout Numeric timeout in seconds for each HTTP request.
+#' @param connect_timeout Numeric connect timeout in seconds.
+#' @param verbose Logical; if TRUE, log each URL being downloaded.
+#' @return data.table manifest with columns: photo_id, size, ext, url, path, status.
+#' @export
+download_photos <- function(photos,
+                            dest_dir        = "downloads",
+                            size            = "large",
+                            source          = c("opendata", "static"),
+                            overwrite       = FALSE,
+                            timeout         = 60,
+                            connect_timeout = 10,
+                            verbose         = FALSE) {
+  stopifnot(data.table::is.data.table(photos))
+  req_cols <- c("photo_id", "extension")
+  if (!all(req_cols %in% names(photos))) {
+    stop("photos must contain columns: ", paste(req_cols, collapse = ", "))
+  }
+  
+  size   <- match.arg(tolower(size), VALID_SIZES)
+  source <- match.arg(tolower(source), c("opendata","static"))
+  
+  fs::dir_create(dest_dir)
+  n <- nrow(photos)
+  
+  pb <- cli::cli_progress_bar(
+    sprintf("Downloading %s photos (%s) via %s",
+            format(n, big.mark = ","), size, source),
+    total = n
+  )
+  
+  h <- curl::new_handle()
+  curl::handle_setopt(h, timeout = timeout, connecttimeout = connect_timeout)
+  
+  `%||%` <- function(x, y) if (is.null(x) || length(x) == 0L || is.na(x)) y else x
+  
+  # candidate extensions to try
+  ext_candidates <- function(ext0, size) {
+    ext0 <- tolower(as.character(ext0 %||% ""))
+    ext0 <- ext0[nzchar(ext0)]
+    
+    if (size != "original") {
+      # most derivatives are jpg/jpeg; keep ext0 as a fallback if weird
+      base <- c("jpg","jpeg")
+      if (length(ext0) && !(ext0 %in% base)) base <- c(base, ext0)
+      return(unique(base))
+    }
+    
+    # original: try reported extension first, then common fallbacks
+    if (!length(ext0)) return(c("jpg","jpeg","png"))
+    unique(c(ext0, setdiff(c("jpg","jpeg","png"), ext0)))
+  }
+  
+  # which url builder to use
+  url_for <- function(pid, size, ext) {
+    if (source == "static") static_photo_url(pid, size = size, ext = ext)
+    else                   opendata_photo_url(pid, size = size, ext = ext)
+  }
+  
+  res <- vector("list", n)
+  
+  for (i in seq_len(n)) {
+    pid  <- as.integer(photos$photo_id[i])
+    ext0 <- photos$extension[i]
+    
+    tried_exts <- ext_candidates(ext0, size)
+    
+    status    <- "skipped"
+    ok        <- FALSE
+    url_used  <- NA_character_
+    out_used  <- NA_character_
+    ext_used  <- tried_exts[1]
+    
+    # skip if exists
+    if (!isTRUE(overwrite)) {
+      for (e in tried_exts) {
+        e <- tolower(e)
+        out_try <- as.character(fs::path(dest_dir, sprintf("%s_%s.%s", pid, size, e)))
+        if (fs::file_exists(out_try)) {
+          ext_used <- e
+          url_used <- url_for(pid, size, e)
+          out_used <- out_try
+          ok <- TRUE
+          status <- "skipped"
+          break
+        }
+      }
+    }
+    
+    # download attempts
+    if (!ok) {
+      status <- "error"
+      for (e in tried_exts) {
+        e <- tolower(e)
+        url_try <- url_for(pid, size, e)
+        out_try <- as.character(fs::path(dest_dir, sprintf("%s_%s.%s", pid, size, e)))
+        
+        # keep last attempt for manifest even on failure
+        url_used <- url_try
+        out_used <- out_try
+        ext_used <- e
+        
+        if (isTRUE(verbose)) message(sprintf(">> [%d/%d] %s", i, n, url_try))
+        
+        ok <- FALSE
+        try({
+          curl::curl_download(url_try, destfile = out_try, mode = "wb", handle = h)
+          ok <- TRUE
+        }, silent = !verbose)
+        
+        if (ok) {
+          status <- "ok"
+          break
+        } else {
+          if (fs::file_exists(out_try)) try(unlink(out_try), silent = TRUE)
+        }
+      }
+    }
+    
+    res[[i]] <- data.table::data.table(
+      photo_id = pid,
+      size     = as.character(size),
+      ext      = as.character(ext_used),
+      url      = as.character(url_used),
+      path     = as.character(out_used),
+      status   = as.character(status)
+    )
+    
+    cli::cli_progress_update()
+  }
+  
+  cli::cli_progress_done()
+  
+  data.table::rbindlist(res, use.names = TRUE, fill = TRUE, ignore.attr = TRUE)
+}
