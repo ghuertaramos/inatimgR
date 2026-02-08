@@ -21,13 +21,9 @@ attribution(
 Character vector of attribution strings.
 }
 \description{
-Follows the attribution guidance in the iNaturalist Open Dataset:
-}
-\details{
+Follows iNaturalist Open Dataset attribution guidance:
 \itemize{
 \item CC0: "name or login, no rights reserved (CC0)"
 \item Other CC: "© name or login, some rights reserved (license abbreviation)"
 }
-
-All arguments are vectorised and will be recycled to the same length.
 }

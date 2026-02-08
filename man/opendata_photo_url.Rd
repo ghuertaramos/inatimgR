@@ -7,6 +7,6 @@
 opendata_photo_url(photo_id, size = "large", ext = "jpg")
 }
 \description{
-{OPENDATA_BASE}/photos/{photo_id}/{size}.{ext}
+https://inaturalist-open-data.s3.amazonaws.com/photos/{photo_id}/{size}.{ext}
 }
 \keyword{internal}

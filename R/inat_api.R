@@ -60,24 +60,46 @@ INAT_API_BASE <- "https://api.inaturalist.org/v1"
 }
 
 #' @keywords internal
-.inat_obs_to_rows <- function(results, species_requested = NA_character_) {
+.inat_obs_to_photo_rows <- function(results, request_label = NA_character_) {
   data.table::rbindlist(lapply(results, function(o) {
-    # pick FIRST photo for now (matches your current behavior)
-    ph1 <- NULL
-    if (!is.null(o$photos) && length(o$photos) > 0) ph1 <- o$photos[[1]]
     
-    # iNat returns at least one size URL; we’ll parse photo_id/ext from it
-    img <- ph1$url %||% ph1$medium_url %||% ph1$large_url %||% ph1$square_url %||% NA_character_
+    obs_id <- as.integer(o$id %||% NA_integer_)
+    qg     <- as.character(o$quality_grade %||% NA_character_)
     
-    data.table::data.table(
-      observation_id          = as.integer(o$id %||% NA_integer_),
-      quality_grade_returned  = as.character(o$quality_grade %||% NA_character_),
-      image_url               = as.character(img),
-      license_code            = as.character(ph1$license_code %||% ph1$license %||% o$license_code %||% NA_character_),
-      observer_login          = as.character((o$user$login %||% o$user_login) %||% NA_character_),
-      observer_name           = as.character((o$user$name %||% o$user_name) %||% NA_character_),
-      species_requested       = as.character(species_requested)
-    )
+    # matched taxon name from the observation itself
+    taxon_name_returned <- as.character((o$taxon$name %||% NA_character_))
+    
+    # user info
+    login <- as.character((o$user$login %||% o$user_login) %||% NA_character_)
+    name  <- as.character((o$user$name  %||% o$user_name ) %||% NA_character_)
+    
+    # photos list
+    phs <- o$photos %||% list()
+    if (!length(phs)) return(NULL)
+    
+    data.table::rbindlist(lapply(seq_along(phs), function(j) {
+      ph <- phs[[j]]
+      
+      # photo id is usually present as ph$id (prefer over parsing URL)
+      photo_id <- as.integer(ph$id %||% NA_integer_)
+      
+      # choose some URL field; "url" exists in v1 responses
+      img <- ph$url %||% ph$medium_url %||% ph$large_url %||% ph$square_url %||% NA_character_
+      
+      data.table::data.table(
+        observation_id         = obs_id,
+        photo_index            = as.integer(j),
+        photo_id               = photo_id,
+        image_url              = as.character(img),
+        license_code           = as.character(ph$license_code %||% ph$license %||% o$license_code %||% NA_character_),
+        observer_login         = login,
+        observer_name          = name,
+        quality_grade_returned = qg,
+        taxon_name_returned    = taxon_name_returned,
+        request_label          = as.character(request_label)
+      )
+    }), fill = TRUE)
+    
   }), fill = TRUE)
 }
 
@@ -153,9 +175,7 @@ inat_get_obs <- function(query = NULL,
     
     if (length(res) == 0L) break
     
-    out_rows[[length(out_rows) + 1L]] <- .inat_obs_to_rows(res,
-                                                           species_requested = if (!is.null(taxon_name) && length(taxon_name) == 1L) taxon_name else NA_character_
-    )
+    out_rows[[length(out_rows) + 1L]] <- .inat_obs_to_photo_rows(res, request_label = taxon_name %||% query %||% NA_character_)
     
     got <- got + length(res)
     if (got >= maxresults) break

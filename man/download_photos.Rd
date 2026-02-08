@@ -2,7 +2,7 @@
 % Please edit documentation in R/download.R
 \name{download_photos}
 \alias{download_photos}
-\title{Download photos from the iNaturalist Open Dataset}
+\title{Download photos from the iNaturalist Open Dataset (or static)}
 \usage{
 download_photos(
   photos,
@@ -17,13 +17,15 @@ download_photos(
 }
 \arguments{
 \item{photos}{data.table with columns 'photo_id' and 'extension'.
-Additional columns are ignored.}
+Optional: 'file_stem' for custom filenames.}
 
 \item{dest_dir}{Directory to save files.}
 
 \item{size}{Image size ('square','thumb','small','medium','large','original').}
 
-\item{overwrite}{Overwrite files if already present.}
+\item{source}{One of 'opendata' or 'static' (URL host selection).}
+
+\item{overwrite}{Logical; if TRUE, re-download and overwrite existing files.}
 
 \item{timeout}{Numeric timeout in seconds for each HTTP request.}
 
@@ -32,12 +34,19 @@ Additional columns are ignored.}
 \item{verbose}{Logical; if TRUE, log each URL being downloaded.}
 }
 \value{
-data.table manifest with columns: photo_id, size, ext, url, path, status.
+data.table with columns: photo_id, size, ext, url, path, status
+plus file_stem if provided.
 }
 \description{
-Given a table of photo ids and extensions (e.g. from \code{\link[=photos_from_rinat]{photos_from_rinat()}}),
-download images directly from the iNaturalist Open Dataset S3 bucket.
+Given a table of photo ids and extensions, download images directly from:
+\itemize{
+\item https://inaturalist-open-data.s3.amazonaws.com (open-licensed photos)
+\item https://static.inaturalist.org (may include non-open licenses)
+}
 }
 \details{
-Shows a horizontal progress bar using the \pkg{cli} package.
+If column \code{file_stem} exists, it is used for output file naming:
+{dest_dir}/{file_stem}.{ext}
+Otherwise defaults to:
+{dest_dir}/{photo_id}_{size}.{ext}
 }
