@@ -1,14 +1,15 @@
-Package: inatdlr
+Package: inatimgR
 Type: Package
-Title: Download iNaturalist Open Dataset Images and Metadata
+Title: Download iNaturalist Images and Metadata
 Version: 0.0.1
-Authors@R: c(person(given = "Your", family = "Name", role = c("aut","cre"), email = "you@example.com"))
-Description: Minimal tools to fetch iNaturalist Open Dataset metadata snapshots and selectively download images by photo id, license, and simple filters. Uses anonymous HTTPS (no AWS credentials required).
+Authors@R: person(given = "Guillermo", family = "Huerta Ramos", role = c("aut","cre"), email = "YOUR_EMAIL")
+Description: Tools to query iNaturalist observations and download associated photos, with support for iNaturalist Open Data (AWS) and static.iNaturalist sources. Includes filters for license, quality grade, annotations, and basic spatiotemporal constraints. Downloads use HTTPS and do not require AWS credentials.
 License: MIT + file LICENSE
-URL: https://github.com/your-username/inatdlr
-BugReports: https://github.com/your-username/inatdlr/issues
+URL: https://github.com/YOUR_GITHUB_USER/inatimgR
+BugReports: https://github.com/YOUR_GITHUB_USER/inatimgR/issues
 Encoding: UTF-8
-Depends: R (>= 4.1)
+Depends:
+    R (>= 4.1)
 Imports:
     data.table,
     curl,

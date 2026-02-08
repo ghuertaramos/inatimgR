@@ -119,6 +119,14 @@ extension_from_url <- function(urls) {
   out
 }
 
+sanitize_species <- function(x) {
+  x <- as.character(x)
+  x[is.na(x) | !nzchar(x)] <- "unknown_species"
+  # spaces + unsafe chars -> underscore
+  gsub("[^A-Za-z0-9._-]+", "_", x)
+}
+
+
 # ---- photos table builder ----
 
 #' Build an Open Data-ready photos table from rinat observations
@@ -255,6 +263,9 @@ download_inat_photos <- function(taxon_name      = NULL,
   tax_vec <- if (is.null(taxon_name)) NA_character_ else as.character(taxon_name)
   if (length(tax_vec) == 0L) tax_vec <- NA_character_
   
+  # multi-taxon flag (MUST be inside the function)
+  is_multi_taxa <- length(tax_vec) > 1L && !all(is.na(tax_vec))
+  
   # helper to run one rinat query safely
   .one_query <- function(taxon, lic) {
     .safe_get_inat_obs(
@@ -294,7 +305,7 @@ download_inat_photos <- function(taxon_name      = NULL,
                                  use.names = TRUE, fill = TRUE, ignore.attr = TRUE)
     
     # IMPORTANT: cap TOTAL rows before parsing photos so you don't download > maxresults
-    if (nrow(obs) > maxresults) obs <- obs[seq_len(maxresults)]
+    # if (nrow(obs) > maxresults) obs <- obs[seq_len(maxresults)]
     obs <- as.data.frame(obs)
     
   } else {
@@ -313,7 +324,7 @@ download_inat_photos <- function(taxon_name      = NULL,
       }
       obs <- data.table::rbindlist(lapply(obs_list, data.table::as.data.table),
                                    use.names = TRUE, fill = TRUE, ignore.attr = TRUE)
-      if (nrow(obs) > maxresults) obs <- obs[seq_len(maxresults)]
+      # if (nrow(obs) > maxresults) obs <- obs[seq_len(maxresults)]
       obs <- as.data.frame(obs)
     } else {
       obs <- rinat::get_inat_obs(
@@ -379,9 +390,10 @@ download_inat_photos <- function(taxon_name      = NULL,
   
   # preview/download URL in manifest (matches what downloader will try first)
   ext_first <- function(ext) {
-    ext <- tolower(ext %||% "")
+    ext <- tolower(ifelse(is.na(ext) | !nzchar(ext), "", ext))
     if (!nzchar(ext)) "jpg" else ext
   }
+  
   photos[, ext_preview := vapply(extension, ext_first, character(1))]
   
   photos[, aws_url := ifelse(
@@ -390,34 +402,55 @@ download_inat_photos <- function(taxon_name      = NULL,
     opendata_photo_url(photo_id, size = size_l, ext = ext_preview)
   )]
   
-  # Hard cap AFTER de-dup by photo_id so you don't exceed maxresults due to overlap
-  photos <- photos[order(photo_id)]
-  photos <- photos[, .SD[1L], by = photo_id]
-  if (nrow(photos) > maxresults) photos <- photos[seq_len(maxresults)]
+  # ---- cap after parsing photos ----
+  photos <- data.table::as.data.table(photos)
+  
+  # If we have species labels (multi-taxon case), cap PER species.
+  # Otherwise, keep the original global cap behavior.
+  if ("species" %in% names(photos) && length(tax_vec) > 1L && !all(is.na(tax_vec))) {
+    
+    # de-dup within species
+    photos <- unique(photos, by = c("species", "photo_id"))
+    
+    # deterministic ordering then cap per species
+    data.table::setorder(photos, species, photo_id)
+    photos <- photos[, head(.SD, maxresults), by = species]
+    
+  } else {
+    
+    # single taxon / no species column: de-dup globally and cap globally
+    photos <- unique(photos, by = "photo_id")
+    data.table::setorder(photos, photo_id)
+    if (nrow(photos) > maxresults) photos <- photos[seq_len(maxresults)]
+  }
+  
   
   # ---- manifest-only mode ----
   if (!isTRUE(download)) {
     fs::dir_create(dest_dir)
     
-    manifest <- photos[, .(
-      photo_id,
-      size                  = size_l,
-      ext                   = ext_preview,
-      aws_url,
-      path                  = as.character(fs::path(dest_dir, sprintf("%s_%s.%s", photo_id, size_l, ext_preview))),
-      status                = "planned",
-      api_url,
-      license_code,
-      observer_name,
-      observer_login,
-      attribution,
-      observation_id,
-      quality_grade_returned,
-      quality_requested,
-      license_requested,
-      geo_requested,
-      species
-    )]
+    manifest <- photos[, {
+      sp_dir <- if (is_multi_taxa && "species" %in% names(photos)) sanitize_species(species) else NULL
+      .(
+        photo_id,
+        size = size_l,
+        ext  = ext_preview,
+        aws_url,
+        path = as.character(fs::path(dest_dir, sp_dir, sprintf("%s_%s.%s", photo_id, size_l, ext_preview))),
+        status = "planned",
+        api_url,
+        license_code,
+        observer_name,
+        observer_login,
+        attribution,
+        observation_id,
+        quality_grade_returned,
+        quality_requested,
+        license_requested,
+        geo_requested,
+        species
+      )
+    }]
     
     if (isTRUE(write_csv)) {
       if (is.null(csv_path)) csv_path <- file.path(dest_dir, "inat_download_manifest.csv")
@@ -434,37 +467,69 @@ download_inat_photos <- function(taxon_name      = NULL,
   
   man_list <- list()
   
-  if (any(photos$download_source == "opendata")) {
-    ph <- photos[download_source == "opendata", .(photo_id, extension)]
-    man_list[["opendata"]] <- download_photos(
-      ph,
-      dest_dir        = dest_dir,
-      size            = size_l,
-      source          = "opendata",
-      overwrite       = overwrite,
-      timeout         = timeout,
-      connect_timeout = connect_timeout,
-      verbose         = verbose
-    )
+  if (is_multi_taxa && "species" %in% names(photos)) {
+    
+    for (sp in unique(photos$species)) {
+      sp2 <- sanitize_species(sp)
+      sp_dir <- file.path(dest_dir, sp2)
+      fs::dir_create(sp_dir)
+      
+      ph_sp <- photos[species == sp]
+      
+      # opendata
+      if (any(ph_sp$download_source == "opendata")) {
+        ph <- ph_sp[download_source == "opendata", .(photo_id, extension)]
+        man_list[[paste0("opendata__", sp2)]] <- download_photos(
+          ph,
+          dest_dir        = sp_dir,
+          size            = size_l,
+          source          = "opendata",
+          overwrite       = overwrite,
+          timeout         = timeout,
+          connect_timeout = connect_timeout,
+          verbose         = verbose
+        )
+      }
+      
+      # static
+      if (any(ph_sp$download_source == "static")) {
+        ph <- ph_sp[download_source == "static", .(photo_id, extension)]
+        man_list[[paste0("static__", sp2)]] <- download_photos(
+          ph,
+          dest_dir        = sp_dir,
+          size            = size_l,
+          source          = "static",
+          overwrite       = overwrite,
+          timeout         = timeout,
+          connect_timeout = connect_timeout,
+          verbose         = verbose
+        )
+      }
+    }
+    
+  } else {
+    
+    # single-taxon / no species info: keep old behavior
+    if (any(photos$download_source == "opendata")) {
+      ph <- photos[download_source == "opendata", .(photo_id, extension)]
+      man_list[["opendata"]] <- download_photos(
+        ph, dest_dir = dest_dir, size = size_l, source = "opendata",
+        overwrite = overwrite, timeout = timeout, connect_timeout = connect_timeout, verbose = verbose
+      )
+    }
+    
+    if (any(photos$download_source == "static")) {
+      ph <- photos[download_source == "static", .(photo_id, extension)]
+      man_list[["static"]] <- download_photos(
+        ph, dest_dir = dest_dir, size = size_l, source = "static",
+        overwrite = overwrite, timeout = timeout, connect_timeout = connect_timeout, verbose = verbose
+      )
+    }
   }
   
-  if (any(photos$download_source == "static")) {
-    ph <- photos[download_source == "static", .(photo_id, extension)]
-    man_list[["static"]] <- download_photos(
-      ph,
-      dest_dir        = dest_dir,
-      size            = size_l,
-      source          = "static",
-      overwrite       = overwrite,
-      timeout         = timeout,
-      connect_timeout = connect_timeout,
-      verbose         = verbose
-    )
-  }
+  manifest_raw <- data.table::rbindlist(man_list, use.names = TRUE, fill = TRUE, ignore.attr = TRUE)
+  if ("url" %in% names(manifest_raw)) data.table::setnames(manifest_raw, "url", "aws_url")
   
-  manifest_raw <- data.table::rbindlist(
-    man_list, use.names = TRUE, fill = TRUE, ignore.attr = TRUE
-  )
   
   # normalize downloader output column name -> aws_url
   if ("url" %in% names(manifest_raw)) data.table::setnames(manifest_raw, "url", "aws_url")
