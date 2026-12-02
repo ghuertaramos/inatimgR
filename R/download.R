@@ -22,7 +22,7 @@ LICENSE_ABBR <- list(
 
 #' @keywords internal
 `%||%` <- function(x, y) {
-  if (is.null(x) || length(x) == 0L || is.na(x)) y else x
+  if (is.null(x) || length(x) == 0L || all(is.na(x))) y else x
 }
 
 #' @keywords internal
@@ -126,6 +126,8 @@ attribution <- function(observer_name  = NA_character_,
     out[!is_cc0] <- sprintf("\u00A9 %s, some rights reserved (%s)", who_non, abbr_non)
   }
   
+  missing <- !nzchar(lc) | lc == "none"
+  out[missing] <- sprintf("%s, all rights reserved or license unknown", who[missing])
   out
 }
 
@@ -276,7 +278,7 @@ download_photos <- function(photos,
       for (e in tried_exts) {
         e <- tolower(e)
         out_try <- as.character(fs::path(dest_dir, sprintf("%s.%s", stem, e)))
-        if (fs::file_exists(out_try)) {
+        if (fs::file_exists(out_try) && isTRUE(file.info(out_try)$size > 0)) {
           ext_used <- e
           url_used <- url_for(pid, size, e)
           out_used <- out_try
@@ -303,16 +305,19 @@ download_photos <- function(photos,
         if (isTRUE(verbose)) message(sprintf(">> [%d/%d] %s", i, n, url_try))
         
         ok <- FALSE
-        try({
-          curl::curl_download(url_try, destfile = out_try, mode = "wb", handle = h)
+        temp_path <- tempfile(".inatimgR-", tmpdir = dest_dir)
+        error_message <- NA_character_
+        tryCatch({
+          curl::curl_download(url_try, destfile = temp_path, mode = "wb", handle = h)
+          if (!isTRUE(file.info(temp_path)$size > 0)) stop("Empty image response")
+          if (!file.copy(temp_path, out_try, overwrite = TRUE)) stop("Cannot save downloaded image")
           ok <- TRUE
-        }, silent = !verbose)
+        }, error = function(e) { error_message <<- conditionMessage(e) })
+        unlink(temp_path)
         
         if (ok) {
           status <- "ok"
           break
-        } else {
-          if (fs::file_exists(out_try)) try(unlink(out_try), silent = TRUE)
         }
       }
     }
@@ -323,7 +328,10 @@ download_photos <- function(photos,
       ext      = as.character(ext_used),
       url      = as.character(url_used),
       path     = as.character(out_used),
-      status   = as.character(status)
+      status   = as.character(status),
+      error_message = if (status == "error") error_message else NA_character_,
+      bytes = if (ok) as.numeric(file.info(out_used)$size) else NA_real_,
+      checksum_md5 = if (ok) unname(tools::md5sum(out_used)) else NA_character_
     )
     
     if (has_file_stem) row[, file_stem := as.character(stem)]

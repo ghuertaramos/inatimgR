@@ -3,9 +3,9 @@ export(download_inat_photos)
 export(download_photos)
 export(extension_from_url)
 export(filter_photos)
+export(find_inat_photos)
 export(opendata_photo_url)
 export(photo_id_from_url)
-export(photos_from_rinat)
 
 import(data.table)
 importFrom(cli,
@@ -17,4 +17,3 @@ importFrom(cli,
            cli_progress_update)
 importFrom(curl, curl_download)
 importFrom(fs, dir_create, file_exists, path)
-importFrom(glue, glue)

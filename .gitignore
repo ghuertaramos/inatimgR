@@ -24,3 +24,10 @@ downloads/
 
 # pkgdown site (if you use it)
 docs/
+.test-lib/
+.test-check/
+*.Rcheck/
+# Generated vignette output; keep the .Rmd source versioned.
+vignettes/*.html
+vignettes/*.md
+vignettes/*.R

@@ -1,10 +1,9 @@
 # R/inat_api.R
-# Minimal iNaturalist v1 client (no rinat)
+# Direct iNaturalist v1 client
 
 #' @keywords internal
 INAT_API_BASE <- "https://api.inaturalist.org/v1"
 
-`%||%` <- function(x, y) if (is.null(x) || length(x) == 0L || all(is.na(x))) y else x
 
 #' @keywords internal
 .inat_build_url <- function(path, query) {
@@ -26,7 +25,7 @@ INAT_API_BASE <- "https://api.inaturalist.org/v1"
     }
     
     # most params accept comma-separated values
-    val_chr <- paste(as.character(val), collapse = ",")
+    val_chr <- paste(if (is.logical(val)) tolower(as.character(val)) else as.character(val), collapse = ",")
     parts <- c(parts, paste0(nm, "=", curl::curl_escape(val_chr)))
   }
   
@@ -72,6 +71,7 @@ INAT_API_BASE <- "https://api.inaturalist.org/v1"
     # user info
     login <- as.character((o$user$login %||% o$user_login) %||% NA_character_)
     name  <- as.character((o$user$name  %||% o$user_name ) %||% NA_character_)
+    coordinates <- as.numeric(unlist(o$geojson$coordinates %||% list(NA_real_, NA_real_)))
     
     # photos list
     phs <- o$photos %||% list()
@@ -91,7 +91,18 @@ INAT_API_BASE <- "https://api.inaturalist.org/v1"
         photo_index            = as.integer(j),
         photo_id               = photo_id,
         image_url              = as.character(img),
-        license_code           = as.character(ph$license_code %||% ph$license %||% o$license_code %||% NA_character_),
+        license_code           = as.character(ph$license_code %||% ph$license %||% NA_character_),
+        photo_attribution      = as.character(ph$attribution %||% NA_character_),
+        original_width         = as.numeric(ph$original_dimensions$width %||% NA_real_),
+        original_height        = as.numeric(ph$original_dimensions$height %||% NA_real_),
+        observation_uuid       = as.character(o$uuid %||% NA_character_),
+        observed_on            = as.character(o$observed_on %||% NA_character_),
+        longitude              = coordinates[1],
+        latitude               = coordinates[2],
+        positional_accuracy    = as.numeric(o$positional_accuracy %||% NA_real_),
+        annotations_json       = as.character(jsonlite::toJSON(o$annotations %||% list(), auto_unbox = TRUE)),
+        observation_license    = as.character(o$license_code %||% NA_character_),
+        taxon_id               = as.numeric(o$taxon$id %||% NA_real_),
         observer_login         = login,
         observer_name          = name,
         quality_grade_returned = qg,
@@ -101,91 +112,4 @@ INAT_API_BASE <- "https://api.inaturalist.org/v1"
     }), fill = TRUE)
     
   }), fill = TRUE)
-}
-
-#' Fetch observations (v1) and return a rinat-like table
-#'
-#' This is *intentionally small*: only the fields your downloader bridge needs.
-#'
-#' @keywords internal
-inat_get_obs <- function(query = NULL,
-                         taxon_name = NULL,
-                         taxon_id = NULL,
-                         place_id = NULL,
-                         quality = NULL,          # "research" / "casual" / NULL
-                         geo = TRUE,
-                         annotation = NULL,       # c(term_id, term_value_id)
-                         year = NULL, month = NULL, day = NULL,
-                         bounds = NULL,           # c(lat_min, lon_min, lat_max, lon_max)
-                         photo_license = NULL,    # e.g. "any", "none", "cc0", or c("cc0","cc-by","cc-by-sa")
-                         maxresults = 100,
-                         per_page = 200,
-                         sleep_s = 1,
-                         timeout = 60,
-                         connect_timeout = 10,
-                         verbose = FALSE) {
-  
-  # conservative safeguards (matches iNat guidance about paging windows)
-  if (maxresults > 10000) stop("maxresults must be <= 10000 for page/per_page pagination.", call. = FALSE)
-  per_page <- min(as.integer(per_page), 200L)  # common iNat practice
-  
-  q <- list()
-  
-  if (!is.null(query))      q$q <- query
-  if (!is.null(taxon_name)) q$taxon_name <- taxon_name
-  if (!is.null(taxon_id))   q$taxon_id <- taxon_id
-  if (!is.null(place_id))   q$place_id <- place_id
-  if (!is.null(quality))    q$quality_grade <- quality
-  
-  if (isTRUE(geo)) q$has <- "geo"  # becomes has[]=geo
-  
-  if (!is.null(annotation)) {
-    stopifnot(length(annotation) == 2)
-    q$term_id <- as.character(annotation[1])
-    q$term_value_id <- as.character(annotation[2])
-  }
-  
-  if (!is.null(year))  q$year  <- year
-  if (!is.null(month)) q$month <- month
-  if (!is.null(day))   q$day   <- day
-  
-  if (!is.null(bounds)) {
-    stopifnot(length(bounds) == 4)
-    q$swlat <- bounds[1]; q$swlng <- bounds[2]
-    q$nelat <- bounds[3]; q$nelng <- bounds[4]
-  }
-  
-  # iNat supports multiple values for many params as comma-separated
-  # (e.g. photo_license = "cc0,cc-by,cc-by-sa" is used in the wild). :contentReference[oaicite:4]{index=4}
-  if (!is.null(photo_license)) q$photo_license <- photo_license
-  
-  pages <- ceiling(maxresults / per_page)
-  
-  out_rows <- list()
-  got <- 0L
-  
-  for (p in seq_len(pages)) {
-    q$page <- p
-    q$per_page <- per_page
-    
-    if (isTRUE(verbose)) message("iNat API page ", p, " ...")
-    
-    js <- .inat_get_json("observations", q, timeout = timeout, connect_timeout = connect_timeout)
-    res <- js$results %||% list()
-    
-    if (length(res) == 0L) break
-    
-    out_rows[[length(out_rows) + 1L]] <- .inat_obs_to_photo_rows(res, request_label = taxon_name %||% query %||% NA_character_)
-    
-    got <- got + length(res)
-    if (got >= maxresults) break
-    
-    Sys.sleep(sleep_s)
-  }
-  
-  dt <- data.table::rbindlist(out_rows, fill = TRUE)
-  if (nrow(dt) > maxresults) dt <- dt[seq_len(maxresults)]
-  dt <- dt[!is.na(image_url) & nzchar(image_url)]
-  
-  as.data.frame(dt)
 }

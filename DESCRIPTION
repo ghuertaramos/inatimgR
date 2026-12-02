@@ -2,11 +2,11 @@ Package: inatimgR
 Type: Package
 Title: Download iNaturalist Images and Metadata
 Version: 0.0.1
-Authors@R: person(given = "Guillermo", family = "Huerta Ramos", role = c("aut","cre"), email = "YOUR_EMAIL")
+Authors@R: person(given = "Guillermo", family = "Huerta Ramos", role = c("aut","cre"), email = "ghuertaramos@gmail.com")
 Description: Tools to query iNaturalist observations and download associated photos, with support for iNaturalist Open Data (AWS) and static.iNaturalist sources. Includes filters for license, quality grade, annotations, and basic spatiotemporal constraints. Downloads use HTTPS and do not require AWS credentials.
 License: MIT + file LICENSE
-URL: https://github.com/YOUR_GITHUB_USER/inatimgR
-BugReports: https://github.com/YOUR_GITHUB_USER/inatimgR/issues
+URL: https://github.com/ghuertaramos/inatimgR
+BugReports: https://github.com/ghuertaramos/inatimgR/issues
 Encoding: UTF-8
 Depends:
     R (>= 4.1)
@@ -15,9 +15,10 @@ Imports:
     curl,
     fs,
     cli,
-    glue
+    jsonlite
 Suggests:
-    duckdb,
-    DBI
+    knitr,
+    rmarkdown
+VignetteBuilder: knitr
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
