@@ -7,6 +7,21 @@ run_random_live_tests <- function() {
   stopifnot(file.exists("R/workflow.R"))
   e <- new.env(parent = globalenv())
   for (f in list.files("R", pattern = "[.]R$", full.names = TRUE)) sys.source(f, e)
+  api_calls <- 0L; download_calls <- 0L; transferred_bytes <- 0
+  real_api <- e$.inat_get_json; real_download <- e$download_photos
+  e$.inat_get_json <- function(...) {
+    api_calls <<- api_calls + 1L
+    if (api_calls > 120L) stop("Live test API budget exceeded")
+    real_api(...)
+  }
+  e$download_photos <- function(...) {
+    download_calls <<- download_calls + 1L
+    if (download_calls > 40L || transferred_bytes > 50 * 1024^2)
+      stop("Live test image-transfer budget exceeded")
+    out <- real_download(...)
+    transferred_bytes <<- transferred_bytes + sum(out$bytes[out$status == "ok"],na.rm=TRUE)
+    out
+  }
   root <- tempfile(paste0("live_", format(Sys.time(), "%Y%m%d_%H%M%S"), "_"), tmpdir = "downloads")
   dir.create(root, recursive = TRUE)
   root <- normalizePath(root, winslash = "/")
@@ -179,11 +194,53 @@ run_random_live_tests <- function() {
     ids <- unique(c(unlist(o$project_ids),
       unlist(lapply(o$project_observations,function(x)x$project_id)),
       unlist(lapply(o$non_traditional_projects,function(x)x$id))))
-    if (!length(ids)) return(list(skip=TRUE,reason="Selected observation has no returned project membership"))
+    if (!length(ids)) {
+      Sys.sleep(1)
+      projects <- e$.inat_get_json("projects",list(q="City Nature Challenge",per_page=5))$results
+      ids <- vapply(projects,function(x) as.numeric(x$id),numeric(1))
+    }
+    if (!length(ids)) stop("No actual project ID could be discovered")
     r <- fetch("project", project_id = ids[1], maxresults = 1,
       download = FALSE, quality = "all", photo_license = "open")
     reports$project <<- r
     validate(r, 1, licenses = "open")
+  })
+  add_case("place boundary from a resolved Mexico place ID", function() {
+    places <- e$.inat_get_json("places/autocomplete",list(q="Mexico",per_page=10))$results
+    countries <- Filter(function(x) isTRUE(x$admin_level == 0), places)
+    if (!length(countries)) stop("No country-level Mexico place returned")
+    Sys.sleep(1)
+    r <- fetch("place", taxon_name="Ipomoea hederifolia",place_id=countries[[1]]$id,
+      maxresults=2,download=FALSE,photo_license="open",quality="all",year=2025)
+    reports$place <<- r
+    validate(r,2,licenses="open")
+  })
+  add_case("casual quality and calendar date components", function() {
+    r <- fetch("calendar",taxon_name="Apis mellifera",maxresults=1,download=FALSE,
+      quality="casual",year=2025,month=6,day=15,photo_license="open")
+    reports$calendar <<- r
+    good <- validate(r,1,licenses="open")
+    stopifnot(all(good$quality_grade_returned == "casual"),all(good$observed_on == "2025-06-15"))
+  })
+  add_case("multi-species quotas and automatic parent folder", function() {
+    old <- getwd()
+    r <- tryCatch({
+      setwd(root)
+      e$download_inat_photos(taxon_name=species[1:2],maxresults=1,download=FALSE,
+        photo_license="open",timeout=30,connect_timeout=10,max_requests=2,progress=FALSE)
+    }, finally=setwd(old))
+    reports$multiple_species <<- r
+    sum <- attr(r,"run_summary"); good <- selected(r)
+    stopifnot(nrow(sum)==2L,all(sum$completed_observations==1),nrow(good)==2L,
+      grepl("inatimgR_[0-9]{8}_[0-9]{6}",attr(r,"run_totals")$destination))
+  })
+  add_case("custom filename fields", function() {
+    r <- fetch("custom_name",taxon_name=species[1],maxresults=1,
+      date_from="2023-01-01",date_to="2025-12-31",size="small",
+      photo_license="open",name_format=c("id","license","date"))
+    reports$custom_name <<- r
+    good <- validate(r,1,live=TRUE,licenses="open",size="small")
+    stopifnot(startsWith(basename(good$path),paste0(good$photo_id,"_",good$license_code,"_",good$observed_on)))
   })
   add_case("deliberate typo never silently substituted", function() {
     r <- fetch("typo", taxon_name = "Ipomoea notarealtaxonzzzz", maxresults = 1, download = FALSE)
@@ -202,6 +259,8 @@ run_random_live_tests <- function() {
   write.csv(result,file.path(root,"test_summary.csv"),row.names=FALSE)
   saveRDS(reports,file.path(root,"reports.rds"))
   print(result[,c("test","status","detail")],row.names=FALSE)
+  cat("LIVE_TOTALS ",jsonlite::toJSON(list(api_requests=api_calls,
+    photo_download_calls=download_calls,bytes_downloaded=transferred_bytes),auto_unbox=TRUE),"\n",sep="")
   cat("\nResults:",root,"\n")
   if (any(result$status == "FAIL")) stop(sum(result$status == "FAIL")," live check(s) failed; inspect test_summary.csv")
   invisible(list(output_dir=root,summary=result,reports=reports))
