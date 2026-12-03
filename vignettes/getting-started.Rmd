@@ -1,23 +1,23 @@
 ---
 title: "Using inatimgR: functions, filters, downloads, and logs"
-output: rmarkdown::html_vignette
+output:
+  rmarkdown::html_vignette: default
+  rmarkdown::github_document:
+    html_preview: false
 vignette: >
   %\VignetteIndexEntry{Using inatimgR: functions, filters, downloads, and logs}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-This guide describes the implemented API. Features marked **planned** are not
-available yet. Examples make live requests unless stated otherwise.
+Functions, filters, photo selection, and download reports. Examples make live
+requests when run; they are not executed when the guide is built.
 
 When working from the repository, use `devtools::load_all(".")` to load the
 current code, or reinstall the local package before using `library(inatimgR)`.
 An already installed older version will not have the new functions/arguments.
 
 ## The main functions
-
-An R package can expose several functions for different steps. A convenience
-function combines those steps so common tasks need fewer commands.
 
 | Function | Purpose | Downloads images? |
 | --- | --- | --- |

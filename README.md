@@ -1,12 +1,12 @@
 # inatimgR
 
 Query the iNaturalist API and download observation images directly from AWS Open
-Data. No iNaturalist wrapper package or AWS credentials are required.
+Data.
 
 ## Install and start
 
 ```r
-remotes::install_github("ghuertaramos/inatimgR") # access required while private
+remotes::install_github("ghuertaramos/inatimgR", upgrade = "never")
 library(inatimgR)
 
 report <- download_inat_photos(
@@ -28,14 +28,14 @@ quality grade, and photo license. AWS is the default; static downloads are expli
 
 ## Full guide
 
-The [getting-started vignette](vignettes/getting-started.Rmd) explains every
+The [getting-started vignette](vignettes/getting-started.md) explains every
 function and argument, with examples for selections, downloads, filters, logs,
 existing files, and overwrite behavior.
 
 To build and read the installed vignette:
 
 ```r
-remotes::install_github("ghuertaramos/inatimgR", build_vignettes = TRUE)
+remotes::install_github("ghuertaramos/inatimgR", build_vignettes = TRUE, upgrade = "never")
 vignette("getting-started", package = "inatimgR")
 ```
 
@@ -63,6 +63,3 @@ history, HTTP retry/backoff, and the bulk metadata backend remain planned.
 devtools::load_all(".")
 source("tests/regression.R") # offline automated regression checks
 ```
-
-Personal smoke tests, images, and local outputs belong in Git-ignored
-`downloads/`. Package regression tests remain versioned in `tests/`.

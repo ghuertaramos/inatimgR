@@ -10,3 +10,6 @@
 ^\.test-lib$
 ^\.test-check$
 ^TODO\.md$
+^vignettes/getting-started\.md$
+^tools$
+^CITATION\.cff$

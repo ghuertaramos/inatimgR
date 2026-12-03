@@ -31,3 +31,6 @@ docs/
 vignettes/*.html
 vignettes/*.md
 vignettes/*.R
+
+# GitHub-readable guide generated from the package vignette.
+!vignettes/getting-started.md
