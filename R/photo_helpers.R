@@ -36,5 +36,7 @@ extension_from_url <- function(urls) {
 sanitize_species <- function(x) {
   x <- as.character(x)
   x[is.na(x) | !nzchar(x)] <- "unknown_species"
-  gsub("[^A-Za-z0-9._-]+", "_", x)
+  x <- gsub("[^A-Za-z0-9._-]+", "_", x)
+  x[x %in% c(".", "..")] <- "query"
+  x
 }

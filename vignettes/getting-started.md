@@ -69,11 +69,11 @@ All of these also work in `find_inat_photos()`, except `download`.
 | `annotation` | `NULL` | `c(term_id, value_id)` |
 | `quality` | `"research"` | `research`, `needs_id`, `casual`, or `all`; observation quality, not photo sharpness |
 | `photo_license` | `"open"` | A license code/vector or a preset described below |
-| `maxresults` | `100` | Target qualifying observations per requested name/query group |
+| `maxresults` | `100` | Target qualifying observations per requested name/query group; accepts Inf |
 | `photos` | `"first"` | `first` or `all` eligible photos per observation |
 | `source` | `"opendata"` | AWS Open Data; use `static` only explicitly |
 | `size` | `"large"` | `square`, `thumb`, `small`, `medium`, `large`, `original` |
-| `dest_dir` | `"downloads"` | Image destination; multiple requested names get subfolders |
+| `dest_dir` | `NULL` | Default: downloads/query_name for one query, or downloads/inatimgR_TIMESTAMP with species subfolders for multiple names |
 | `download` | `TRUE` | FALSE plans candidates without checking remote image availability |
 | `overwrite` | `FALSE` | TRUE replaces matching files; never clears the destination |
 | `write_csv` | `TRUE` | Save the photo manifest and run log |
@@ -82,8 +82,10 @@ All of these also work in `find_inat_photos()`, except `download`.
 | `timeout` | `60` | Per-HTTP-request timeout in seconds |
 | `connect_timeout` | `10` | Connection timeout in seconds |
 | `sleep_s` | `1` | Minimum gap between discovery requests; must be at least one second |
-| `max_requests` | `1000` | Discovery request cap per requested taxon/query group |
+| `max_requests` | `1000` | Discovery request budget per requested taxon/query group; configurable, accepts Inf |
 | `verbose` | `FALSE` | Print download URLs |
+| `progress` | `TRUE` | Show name checks, batch messages, and observation progress |
+| `name_format` | `NULL` | Filename fields: author, id, observation_id, date, species, license, size |
 | `...` | — | Additional named API filters; reserved controls cannot be overridden |
 
 With multiple filters, records must satisfy the combined request.
@@ -191,10 +193,10 @@ data.table::fwrite(photo_log, "downloads/from_candidates/photo_log.csv")
 The low-level downloader expects a `data.table` with `photo_id` and
 `extension`; optional `file_stem` controls naming. Its other arguments
 are `dest_dir`, `size`, `source`, `overwrite`, `timeout`,
-`connect_timeout`, and `verbose`. It returns download results; it does
-not automatically retain the entire candidate table or write a report.
-`filter_photos()` also accepts `photo_ids` and `limit` (photo rows, not
-observation quotas).
+`connect_timeout`, `verbose`, and `progress`. It returns download
+results; it does not automatically retain the entire candidate table or
+write a report. `filter_photos()` also accepts `photo_ids` and `limit`
+(photo rows, not observation quotas).
 
 When merging, photo IDs must be unique in the selected table; for
 overlapping queries, preserve observation/request keys rather than
@@ -292,3 +294,132 @@ documentation](https://github.com/inaturalist/inaturalist-open-data),
 guidance](https://help.inaturalist.org/en/support/solutions/articles/151000169918),
 and [API recommended
 practices](https://www.inaturalist.org/pages/api+recommended+practices).
+
+## Name checks and zero-result queries
+
+Names are compared to scientific names returned by the iNaturalist
+taxonomy search, ignoring case and surrounding spaces. Fuzzy results and
+synonyms are not automatically substituted. A unique active exact match
+is queried by its ID. Inactive, ambiguous, or unmatched names are
+skipped with an explanatory warning. An unmatched search is not proof
+that the name is scientifically invalid or absent from every taxonomic
+source. Check spelling, synonyms, and the iNaturalist taxonomy yourself.
+
+For a matched taxon with zero eligible results, an additional unfiltered
+observation query distinguishes no observations from observations that
+fail these filters. Failed image transfers are distinguished from an
+empty filtered API query. Diagnostics and resolved IDs are saved in the
+run log. These checks add validation requests, counted separately from
+discovery batches.
+
+## Folders and filenames
+
+When `dest_dir` is omitted, a single taxon uses
+`downloads/Ipomoea_hederifolia/`. Multiple taxa use a timestamped
+`downloads/inatimgR_YYYYMMDD_HHMMSS/` parent and one species subfolder
+each. For custom queries the label uses query text, project, observer,
+or inatimgR. An explicit `dest_dir` preserves the previous folder
+behavior.
+
+``` r
+report <- download_inat_photos(
+  taxon_name = "Ipomoea hederifolia", maxresults = 100,
+  name_format = c("author", "id", "date")
+)
+# Example: observerlogin_123456789_2024-06-15.jpg
+# Alternative: name_format = c("id", "license")
+```
+
+`author` is the observation user’s login, not a verified photographer
+identity; retain the API photo attribution in the manifest for credit.
+`date` is the observation date, `id` is the photo ID, and
+`observation_id` is its parent observation. Fields may also include
+`species`, `license`, and `size`. Missing values become `unknown`;
+unsafe characters become underscores and individual fields are shortened
+to keep filenames manageable. A photo ID is appended if not explicitly
+included. Default filenames remain
+`observationID_photoID_size.extension`.
+
+Different image sizes can produce the same custom filename if `size` is
+omitted. Use separate destinations or include `size` when keeping
+multiple resolutions. Changing the naming scheme changes which existing
+paths are recognized.
+
+## Progress and byte totals
+
+`progress = TRUE` reports name checking, API batches, qualifying
+observations, and elapsed time. A finite target gets an observation
+progress bar; `Inf` has no finite completion percentage. Counts are
+successful observations, not photo rows. `progress = FALSE` suppresses
+progress; license notices/warnings remain.
+
+Run logs record `bytes_downloaded` (successful image-file bytes newly
+written) and `bytes_existing` separately. Whole-invocation totals are
+repeated in `run_bytes_downloaded`, `run_bytes_existing`, and
+`run_elapsed_seconds`. These are not wire-traffic measurements: HTTP
+overhead, failed attempts, and unrelated destination files are excluded.
+Repeated whole-run totals should not be summed across species rows. Live
+checkpoints have per-query totals; whole-run totals are finalized after
+normal completion.
+
+``` r
+attr(report, "run_totals")
+# bytes_downloaded / 1024^2 converts bytes to MiB.
+```
+
+## Limits, previews, and concurrency
+
+There is no fixed 1,000-observation limit. `maxresults = 5000` is valid;
+`maxresults = Inf` continues until exhaustion or the discovery request
+budget. The default `max_requests = 1000` is a per-query request budget,
+not a 1,000-photo cap. Cursor pagination avoids the API’s ordinary
+page-number window. This does not make bulk API traversal unrestricted:
+discovery always uses iNaturalist, including taxonomy and availability
+checks. Recommended practices ask for about one request per second and
+around 10,000 API requests daily across your work. Use exports or the
+future AWS metadata backend for genuinely large selections. Static media
+downloads also remain subject to iNaturalist’s media limits.
+
+Preview with `find_inat_photos()` before transferring images. This can
+reveal name/filter problems and unwanted selections, saving image
+bandwidth, but it still consumes API requests and cannot promise exact
+availability or byte size. Review `status == "planned"` rows and their
+licenses before downloading.
+
+The package processes requested species sequentially. For external
+concurrency, keep **API discovery sequential** and then parallelize
+AWS-only file downloads from reviewed, saved candidate tables. Use a
+small bounded worker pool and separate destinations/reports, then join
+results to candidate metadata. Do not run simultaneous discovery
+processes whose independent one-second delays exceed the aggregate API
+budget, or share a report path between workers.
+
+``` r
+# Metadata discovery: one request stream, not parallel API clients.
+taxa <- c("Ipomoea hederifolia", "Ipomoea purpurea")
+plans <- lapply(taxa, function(sp) {
+  Sys.sleep(1) # space consecutive independent discovery calls
+  find_inat_photos(taxon_name = sp, maxresults = 100, write_csv = FALSE)
+})
+jobs <- lapply(seq_along(plans), function(i) list(
+  photos = plans[[i]][status == "planned"],
+  destination = file.path("downloads/parallel", gsub(" ", "_", taxa[i]))
+))
+jobs <- Filter(function(job) nrow(job$photos) > 0, jobs)
+# A portable two-worker example. Only AWS file transfers run in parallel.
+cl <- parallel::makeCluster(2)
+tryCatch({
+  results <- parallel::parLapply(cl, jobs, function(job) {
+    inatimgR::download_photos(job$photos, dest_dir = job$destination,
+                            source = "opendata", progress = FALSE)
+  })
+}, finally = parallel::stopCluster(cl))
+```
+
+This uses the installed package on each worker and does not fill
+observation shortfalls after failed transfers. It is a low-level
+download workflow: merge photo metadata into each result and save
+separate reports. For an initial single preview call containing all
+taxa, progress/limits are centrally coordinated; for separate calls
+above, rate timing resets, so the example spaces calls by at least a
+second. A central scheduler is needed for concurrent API clients.

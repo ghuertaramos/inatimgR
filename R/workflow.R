@@ -3,6 +3,8 @@
 #' Uses the public v1 API for discovery and AWS Open Data by default for files.
 #' Each photo is checked independently against the requested licenses.
 #' @inheritParams download_photos
+#' @param dest_dir Destination directory. NULL uses downloads/query_name for one
+#'   query or a timestamped parent folder with species subfolders for multiple names.
 #' @param taxon_name Taxon name or vector of names; target applies to each name.
 #' @param query Optional API text search.
 #' @param photo_license License codes, or open, all, rights_reserved, wikicommons.
@@ -11,7 +13,8 @@
 #' @param annotation Pair of annotation term and value IDs.
 #' @param year,month,day Optional observation date components.
 #' @param bounds Southern latitude, western longitude, northern latitude, eastern longitude.
-#' @param maxresults Target observations per taxon with at least one successful photo.
+#' @param maxresults Target observations per taxon with at least one successful photo;
+#'   positive integer or Inf (until exhaustion or the request budget).
 #' @param download FALSE to create a selection without downloading.
 #' @param write_csv Write incremental photo manifest and run summary CSV files.
 #' @param csv_path Manifest path; defaults to inat_download_manifest.csv in dest_dir.
@@ -20,25 +23,34 @@
 #' @param project_id,user_id,place_id,taxon_id Optional API search identifiers.
 #' @param date_from,date_to Inclusive observation dates, YYYY-MM-DD.
 #' @param sleep_s Minimum delay between API requests, in seconds (at least one).
-#' @param max_requests Maximum API requests per taxon before reporting a shortfall.
+#' @param max_requests Discovery request budget per taxon (positive integer or Inf).
+#'   Name/availability validation requests are counted separately.
+#' @param progress Show query messages and observation-level progress (default TRUE).
+#' @param name_format Optional vector of filename fields: author, id (photo ID),
+#'   observation_id, date (observed date), species, license, size. Photo ID is appended if omitted.
 #' @param ... Additional named API filters. Pagination controls cannot be overridden.
 #' @return Invisible photo-level data.table, with a run_summary attribute.
 #' @export
 download_inat_photos <- function(taxon_name = NULL, query = NULL,
     photo_license = "open", quality = "research", geo = TRUE,
     annotation = NULL, year = NULL, month = NULL, day = NULL, bounds = NULL,
-    maxresults = 100, dest_dir = "downloads", size = "large", download = TRUE,
+    maxresults = 100, dest_dir = NULL, size = "large", download = TRUE,
     overwrite = FALSE, timeout = 60, connect_timeout = 10, verbose = FALSE,
     write_csv = TRUE, csv_path = NULL, photos = c("first", "all"),
     source = c("opendata", "static"), project_id = NULL, user_id = NULL,
     place_id = NULL, taxon_id = NULL, date_from = NULL, date_to = NULL,
-    sleep_s = 1, max_requests = 1000, run_log_path = NULL, ...) {
+    sleep_s = 1, max_requests = 1000, run_log_path = NULL,
+    progress = TRUE, name_format = NULL, ...) {
   photos <- match.arg(photos)
   source <- match.arg(source)
   size <- match.arg(tolower(size), VALID_SIZES)
   for (x in list(maxresults, max_requests))
-    if (length(x) != 1L || !is.finite(x) || x < 1 || x != floor(x))
-      stop("maxresults and max_requests must be positive integers.")
+    if (length(x) != 1L || is.na(x) || x < 1 || (is.finite(x) && x != floor(x)))
+      stop("maxresults and max_requests must be positive integers or Inf.")
+  if (!is.null(name_format) && (!length(name_format) || anyNA(name_format) || anyDuplicated(name_format) ||
+      any(!name_format %in% c("author", "id", "observation_id", "date", "species", "license", "size"))))
+    stop("Unknown name_format field; use author, id, observation_id, date, species, license, size.")
+  if (!is.null(taxon_name) && !is.null(taxon_id)) stop("Use taxon_name or taxon_id, not both.")
   if (length(sleep_s) != 1L || !is.finite(sleep_s) || sleep_s < 1)
     stop("sleep_s must be at least one second.")
   quality <- tolower(quality)
@@ -79,7 +91,15 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
   q <- utils::modifyList(extra, q)
   if (length(licenses) && !"rights_reserved" %in% licenses) q$photo_license <- licenses
   taxa <- if (is.null(taxon_name)) NA_character_ else unique(as.character(taxon_name))
+  if (!is.null(taxon_name) && anyNA(taxa)) stop("taxon_name cannot contain missing names.")
   if (!length(taxa) || any(!is.na(taxa) & !nzchar(taxa))) stop("Invalid taxon_name.")
+  if (is.null(dest_dir)) {
+    label <- if (length(taxa) > 1L) paste0("inatimgR_", format(Sys.time(), "%Y%m%d_%H%M%S")) else
+      sanitize_species(if (!is.na(taxa[1])) taxa[1] else query %||%
+        if (!is.null(project_id)) paste0("project_", paste(project_id, collapse = "_")) else
+        if (!is.null(user_id)) paste0("user_", paste(user_id, collapse = "_")) else "inatimgR")
+    dest_dir <- file.path("downloads", label)
+  }
   fs::dir_create(dest_dir)
   if (is.null(csv_path)) csv_path <- file.path(dest_dir, "inat_download_manifest.csv")
   if (is.null(run_log_path)) run_log_path <- paste0(tools::file_path_sans_ext(csv_path), "_run_log.csv")
@@ -93,6 +113,11 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
                   "Obtain rights-holder permission for all-rights-reserved images or uses outside the license terms.")
   message(notice)
   rows <- list(); summaries <- list(); last_request <- NULL; active <- FALSE
+  request <- function(path, params) {
+    if (!is.null(last_request)) Sys.sleep(max(0, sleep_s - as.numeric(difftime(Sys.time(), last_request, units = "secs"))))
+    last_request <<- Sys.time()
+    .inat_get_json(path, params, timeout, connect_timeout)
+  }
   version <- tryCatch(as.character(utils::packageVersion("inatimgR")), error = function(e) "development")
   utc <- function(time) format(time, "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")
   current_summary <- function(stop_reason) {
@@ -106,6 +131,11 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
       checkpoint_at_utc = utc(Sys.time()),
       elapsed_seconds = as.numeric(difftime(Sys.time(), query_started, units = "secs")),
       completed_observations = completed, examined_observations = examined,
+      name_status = name_status, resolved_taxon_id = resolved_id,
+      diagnostic = diagnostic, validation_requests = validation_requests,
+      api_requests = requests + validation_requests,
+      bytes_downloaded = if ("bytes" %in% names(processed)) sum(processed$bytes[processed$status == "ok"], na.rm = TRUE) else 0,
+      bytes_existing = if ("bytes" %in% names(processed)) sum(processed$bytes[processed$status == "skipped"], na.rm = TRUE) else 0,
       requests = requests, stop_reason = stop_reason,
       photos_downloaded = sum(processed$status == "ok"),
       photos_existing = sum(processed$status == "skipped"),
@@ -114,6 +144,7 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
       photos_planned = sum(processed$status == "planned"),
       mode = if (download) "download" else "plan", source = source, photo_mode = photos,
       requested_size = size, overwrite = overwrite,
+      name_format_requested = if (is.null(name_format)) "default" else paste(name_format, collapse = ","),
       quality_requested = quality, licenses_requested = paste(photo_license, collapse = ","),
       destination = normalizePath(dest_dir, winslash = "/", mustWork = FALSE),
       manifest_path = normalizePath(csv_path, winslash = "/", mustWork = FALSE),
@@ -136,18 +167,38 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
     qq <- q
     if (!is.na(tx)) qq$taxon_name <- tx
     completed <- 0L; examined <- 0L; requests <- 0L; cursor <- 0
+    name_status <- "not_checked"; resolved_id <- NA_real_; diagnostic <- ""
+    validation_requests <- 0L
     reason <- "request_limit"
     seen <- character()
     active <- TRUE
     checkpoint()
+    if (isTRUE(progress)) message("Checking query: ", if (is.na(tx)) "custom filters" else tx)
+    if (!is.na(tx)) {
+      checked <- .check_taxon_name(tx, function(path, params) {
+        validation_requests <<- validation_requests + 1L
+        request(path, params)
+      })
+      name_status <- checked$status; resolved_id <- checked$id
+      if (name_status != "active") {
+        diagnostic <- paste0("No unique active exact scientific-name match for '", tx,
+          "' in the iNaturalist search (", name_status,
+          "). Check spelling, synonyms, and the iNaturalist taxonomy. No substitute was selected.")
+        warning(diagnostic, call. = FALSE)
+        summaries[[length(summaries) + 1L]] <- current_summary(paste0("name_", name_status))
+        active <- FALSE; checkpoint(); next
+      }
+      qq$taxon_name <- NULL; qq$taxon_id <- resolved_id
+    }
+    pb <- if (isTRUE(progress)) cli::cli_progress_bar("Qualifying observations", total = if (is.finite(maxresults)) maxresults else NA_real_) else NULL
     repeat {
       if (completed >= maxresults) { reason <- "target_reached"; break }
       if (requests >= max_requests) break
-      if (!is.null(last_request)) Sys.sleep(max(0, sleep_s - as.numeric(difftime(Sys.time(), last_request, units = "secs"))))
       qq$id_above <- cursor
-      last_request <- Sys.time()
       requests <- requests + 1L
-      response <- .inat_get_json("observations", qq, timeout, connect_timeout)
+      if (isTRUE(progress)) message("Fetching batch ", requests, "; ", completed,
+        " qualifying observations so far (", examined, " examined).")
+      response <- request("observations", qq)
       results <- response$results %||% list()
       if (!length(results)) { reason <- "search_exhausted"; break }
       ids <- vapply(results, function(o) as.numeric(o$id), numeric(1))
@@ -183,9 +234,10 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
           if (allowed && photos == "first" && accepted) row[, status := "not_selected"]
           if (allowed && (photos == "all" || !accepted)) {
             folder <- if (length(taxa) > 1L) file.path(dest_dir, sanitize_species(tx)) else dest_dir
-            row[, file_stem := paste0(observation_id, "_", photo_id, "_", size)]
+            row[, file_stem := .photo_stem(row, name_format, size)]
             if (isTRUE(download)) {
-              got <- download_photos(row, folder, size, source, overwrite, timeout, connect_timeout, verbose)
+              got <- download_photos(row, folder, size, source, overwrite, timeout, connect_timeout, verbose,
+                                     progress = progress)
               row[, `:=`(status = got$status, path = got$path, url = got$url, extension = got$ext,
                           error_message = got$error_message, bytes = got$bytes,
                           checksum_md5 = got$checksum_md5)]
@@ -199,9 +251,27 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
           rows[[length(rows) + 1L]] <- row
         }
         if (accepted) completed <- completed + 1L
+        if (isTRUE(progress)) cli::cli_progress_update(id = pb, set = completed)
         checkpoint()
         if (completed >= maxresults) break
       }
+    }
+    if (isTRUE(progress)) cli::cli_progress_done(id = pb)
+    if (completed == 0L && reason == "search_exhausted" && is.finite(resolved_id)) {
+      validation_requests <- validation_requests + 1L
+      baseline <- request("observations", list(taxon_id = resolved_id, per_page = 1,
+        quality_grade = c("research", "needs_id", "casual")))
+      if (is.null(baseline$total_results)) diagnostic <- "Could not determine unfiltered observation availability."
+      else if (baseline$total_results == 0) diagnostic <- "The taxon exists in iNaturalist but has no observations."
+      else diagnostic <- if (examined == 0L) "The taxon has observations, but none match these filters." else
+        "The taxon has observations, but none yielded eligible downloadable photos under these settings."
+      warning(diagnostic, call. = FALSE)
+    }
+    if (isTRUE(progress)) {
+      stats <- current_summary(reason)
+      message("Finished ", if (is.na(tx)) "query" else tx, ": ", completed,
+        " observations; ", round(stats$bytes_downloaded / 1024^2, 2), " MiB downloaded; ",
+        round(stats$elapsed_seconds, 1), " seconds (", reason, ").")
     }
     summaries[[length(summaries) + 1L]] <- current_summary(reason)
     active <- FALSE
@@ -210,11 +280,16 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
   }
   out <- manifest()
   summary <- data.table::rbindlist(summaries)
+  summary[, `:=`(run_elapsed_seconds = as.numeric(difftime(Sys.time(), run_started, units = "secs")),
+                 run_bytes_downloaded = sum(bytes_downloaded), run_bytes_existing = sum(bytes_existing))]
+  summaries <- list(summary)
   if (isTRUE(write_csv)) {
     checkpoint()
     data.table::fwrite(summary, run_log_path)
   }
   attr(out, "run_summary") <- summary
+  attr(out, "run_totals") <- list(elapsed_seconds = as.numeric(difftime(Sys.time(), run_started, units = "secs")),
+    bytes_downloaded = sum(summary$bytes_downloaded), bytes_existing = sum(summary$bytes_existing), destination = dest_dir)
   invisible(out)
 }
 

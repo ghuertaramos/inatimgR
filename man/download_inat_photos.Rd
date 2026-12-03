@@ -16,7 +16,7 @@ download_inat_photos(
   day = NULL,
   bounds = NULL,
   maxresults = 100,
-  dest_dir = "downloads",
+  dest_dir = NULL,
   size = "large",
   download = TRUE,
   overwrite = FALSE,
@@ -36,6 +36,8 @@ download_inat_photos(
   sleep_s = 1,
   max_requests = 1000,
   run_log_path = NULL,
+  progress = TRUE,
+  name_format = NULL,
   ...
 )
 }
@@ -56,9 +58,11 @@ download_inat_photos(
 
 \item{bounds}{Southern latitude, western longitude, northern latitude, eastern longitude.}
 
-\item{maxresults}{Target observations per taxon with at least one successful photo.}
+\item{maxresults}{Target observations per taxon with at least one successful photo;
+positive integer or Inf (until exhaustion or the request budget).}
 
-\item{dest_dir}{Directory to save files.}
+\item{dest_dir}{Destination directory. NULL uses downloads/query_name for one
+query or a timestamped parent folder with species subfolders for multiple names.}
 
 \item{size}{Image size ('square','thumb','small','medium','large','original').}
 
@@ -86,9 +90,15 @@ download_inat_photos(
 
 \item{sleep_s}{Minimum delay between API requests, in seconds (at least one).}
 
-\item{max_requests}{Maximum API requests per taxon before reporting a shortfall.}
+\item{max_requests}{Discovery request budget per taxon (positive integer or Inf).
+Name/availability validation requests are counted separately.}
 
 \item{run_log_path}{Run log CSV path; defaults to the manifest stem plus _run_log.csv.}
+
+\item{progress}{Show query messages and observation-level progress (default TRUE).}
+
+\item{name_format}{Optional vector of filename fields: author, id (photo ID),
+observation_id, date (observed date), species, license, size. Photo ID is appended if omitted.}
 
 \item{...}{Additional named API filters. Pagination controls cannot be overridden.}
 }

@@ -12,7 +12,8 @@ download_photos(
   overwrite = FALSE,
   timeout = 60,
   connect_timeout = 10,
-  verbose = FALSE
+  verbose = FALSE,
+  progress = TRUE
 )
 }
 \arguments{
@@ -32,6 +33,8 @@ Optional: 'file_stem' for custom filenames.}
 \item{connect_timeout}{Numeric connect timeout in seconds.}
 
 \item{verbose}{Logical; if TRUE, log each URL being downloaded.}
+
+\item{progress}{Logical; show download progress.}
 }
 \value{
 data.table with columns: photo_id, size, ext, url, path, status

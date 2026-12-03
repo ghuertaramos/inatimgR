@@ -202,6 +202,7 @@ filter_photos <- function(photos,
 #' @param timeout Numeric timeout in seconds for each HTTP request.
 #' @param connect_timeout Numeric connect timeout in seconds.
 #' @param verbose Logical; if TRUE, log each URL being downloaded.
+#' @param progress Logical; show download progress.
 #' @return data.table with columns: photo_id, size, ext, url, path, status
 #'   plus file_stem if provided.
 #' @export
@@ -212,7 +213,8 @@ download_photos <- function(photos,
                             overwrite       = FALSE,
                             timeout         = 60,
                             connect_timeout = 10,
-                            verbose         = FALSE) {
+                            verbose         = FALSE,
+                            progress        = TRUE) {
   stopifnot(data.table::is.data.table(photos))
   req_cols <- c("photo_id", "extension")
   if (!all(req_cols %in% names(photos))) {
@@ -225,11 +227,11 @@ download_photos <- function(photos,
   fs::dir_create(dest_dir)
   n <- nrow(photos)
   
-  pb <- cli::cli_progress_bar(
+  pb <- if (isTRUE(progress)) cli::cli_progress_bar(
     sprintf("Downloading %s photos (%s) via %s",
             format(n, big.mark = ","), size, source),
     total = n
-  )
+  ) else NULL
   
   h <- curl::new_handle()
   curl::handle_setopt(h, timeout = timeout, connecttimeout = connect_timeout)
@@ -338,10 +340,10 @@ download_photos <- function(photos,
     
     res[[i]] <- row
     
-    cli::cli_progress_update()
+    if (isTRUE(progress)) cli::cli_progress_update(id = pb)
   }
   
-  cli::cli_progress_done()
+  if (isTRUE(progress)) cli::cli_progress_done(id = pb)
   
   data.table::rbindlist(res, use.names = TRUE, fill = TRUE, ignore.attr = TRUE)
 }

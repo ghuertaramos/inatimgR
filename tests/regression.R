@@ -5,7 +5,8 @@ if (dir.exists("R")) {
   library(inatimgR)
   for (nm in c("download_inat_photos", "find_inat_photos", "download_photos", ".inat_get_json", ".inat_obs_to_photo_rows", ".photo_licenses", ".license_url",
                "LICENSE_ABBR", "VALID_SIZES", "sanitize_species", ".safe_stem",
-               "normalize_ext_vec", "%||%", "STATIC_BASE", "OPENDATA_BASE", "static_photo_url"))
+               "normalize_ext_vec", "%||%", "STATIC_BASE", "OPENDATA_BASE", "static_photo_url",
+               ".check_taxon_name", ".photo_stem"))
     assign(nm, get(nm, envir = asNamespace("inatimgR")))
   environment(download_inat_photos) <- .GlobalEnv
   environment(find_inat_photos) <- .GlobalEnv
@@ -33,6 +34,7 @@ run_regressions <- function() {
                    obs(4, list(photo(41), photo(42))))
   calls <- list()
   assign(".inat_get_json", function(path, query, ...) {
+    if (path == "taxa") return(list(results = list(list(id = 10, name = query$q, is_active = TRUE))))
     calls[[length(calls) + 1L]] <<- query
     if (query$id_above == 0) list(results = fixtures[1:2])
     else if (query$id_above == 2) list(results = fixtures[3:4])
@@ -107,6 +109,49 @@ run_regressions <- function() {
     !is.na(actual$checksum_md5))
   again <- local_dl(data.table::data.table(photo_id = 99L, extension = "jpg"), dest_dir = file.path(folder,"out"))
   stopifnot(again$status == "skipped", actual$checksum_md5 == again$checksum_md5)
+  named <- .photo_stem(raw[photo_id == 12], c("author", "date"), "large")
+  stopifnot(named == "alice_2024-01-01_12")
+  stopifnot(.photo_stem(raw[photo_id == 12], c("id", "license"), "large") == "12_cc-by")
+  old_wd <- getwd()
+  tryCatch({
+    setwd(folder)
+    auto <- download_inat_photos(taxon_name="A", maxresults=1, download=FALSE,
+      write_csv=FALSE, progress=FALSE)
+    stopifnot(attr(auto,"run_totals")$destination == file.path("downloads","A"))
+    multi <- download_inat_photos(taxon_name=c("A","B"), maxresults=1, download=FALSE,
+      write_csv=FALSE, progress=FALSE)
+    stopifnot(grepl("inatimgR_[0-9]{8}_[0-9]{6}",attr(multi,"run_totals")$destination),
+      all(grepl("[/\\\\][AB][/\\\\]",multi[status == "planned"]$path)))
+  }, finally = setwd(old_wd))
+  stopifnot(.check_taxon_name("Typo", function(...) list(results = list(
+    list(id=10, name="Different", is_active=TRUE))))$status == "not_found")
+  stopifnot(.check_taxon_name("Old", function(...) list(results = list(
+    list(id=10, name="Old", is_active=FALSE))))$status == "inactive")
+  # No name substitution; active name with no observations gets a different diagnosis.
+  assign(".inat_get_json", function(path, query, ...) {
+    if (path == "taxa") return(list(results=list(list(id=10,name=query$q,is_active=TRUE))))
+    list(results=list(),total_results=0)
+  }, .GlobalEnv)
+  empty <- suppressWarnings(download_inat_photos(taxon_name="No records",maxresults=Inf,
+    max_requests=1,dest_dir=folder,write_csv=FALSE,progress=FALSE))
+  stopifnot(grepl("has no observations",attr(empty,"run_summary")$diagnostic))
+  assign(".inat_get_json", function(path, query, ...) {
+    if (path == "taxa") return(list(results=list(list(id=10,name=query$q,is_active=TRUE))))
+    list(results=list(), total_results=if (is.null(query$id_above)) 10 else 0)
+  }, .GlobalEnv)
+  filtered <- suppressWarnings(download_inat_photos(taxon_name="Filtered",maxresults=1,
+    dest_dir=folder,write_csv=FALSE,progress=FALSE))
+  stopifnot(grepl("none match these filters",attr(filtered,"run_summary")$diagnostic))
+  assign(".inat_get_json", function(path, query, ...) {
+    if (path == "taxa") return(list(results=list()))
+    stop("Observation query must not run for unmatched names")
+  }, .GlobalEnv)
+  unmatched <- suppressWarnings(download_inat_photos(taxon_name="Misspelled",maxresults=1,
+    dest_dir=folder,write_csv=FALSE,progress=FALSE))
+  stopifnot(attr(unmatched,"run_summary")$stop_reason == "name_not_found",
+    attr(unmatched,"run_summary")$requests == 0)
+  stopifnot(attr(r,"run_summary")$bytes_downloaded == 200,
+            attr(r,"run_totals")$bytes_downloaded == 200)
   # API failures remain errors, with an incomplete checkpoint instead of a false empty search.
   assign(".inat_get_json", function(...) stop("mock API error"), .GlobalEnv)
   failed <- try(download_inat_photos(dest_dir = folder), silent = TRUE)
