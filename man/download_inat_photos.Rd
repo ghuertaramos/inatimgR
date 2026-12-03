@@ -38,6 +38,9 @@ download_inat_photos(
   run_log_path = NULL,
   progress = TRUE,
   name_format = NULL,
+  api_version = c("v1", "v2"),
+  include_identifications = FALSE,
+  exif = FALSE,
   ...
 )
 }
@@ -99,6 +102,13 @@ Name/availability validation requests are counted separately.}
 
 \item{name_format}{Optional vector of filename fields: author, id (photo ID),
 observation_id, date (observed date), species, license, size. Photo ID is appended if omitted.}
+
+\item{api_version}{v1 (default) or v2 (experimental observation discovery).}
+
+\item{include_identifications}{Export full identification records as JSON.}
+
+\item{exif}{Fetch publicly visible photo-page metadata into a separate table
+attached as photo_metadata; requires optional xml2 and extra website requests.}
 
 \item{...}{Additional named API filters. Pagination controls cannot be overridden.}
 }

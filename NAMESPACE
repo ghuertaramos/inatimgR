@@ -4,6 +4,8 @@ export(download_photos)
 export(extension_from_url)
 export(filter_photos)
 export(find_inat_photos)
+export(fetch_photo_metadata)
+export(sample_inat_photos)
 export(opendata_photo_url)
 export(photo_id_from_url)
 

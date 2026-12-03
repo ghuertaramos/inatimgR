@@ -1,6 +1,13 @@
-# inatimgR 0.1.0.9000
+# inatimgR 0.1.0.9001
 
-Development changes for the next release.
+* Export favorites, identification counts/agreement counters, observer IDs,
+  upload application information, tags, and metadata retrieval timestamps.
+* Add optional identification JSON and experimental v2 observation discovery
+  with explicit response fields; v1 remains the default and handles taxonomy checks.
+* Add fetch_photo_metadata() for best-effort public photo-page metadata and
+  exif = TRUE for a separate metadata table; no full EXIF availability is promised.
+* Add sample_inat_photos() for seeded observation-level sampling from finite previews.
+  This is not random sampling of the entire live database.
 
 # inatimgR 0.1.0
 

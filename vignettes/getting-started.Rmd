@@ -410,6 +410,141 @@ for separate calls above, rate timing resets, so the example spaces calls by
 at least a second. A central scheduler is needed for concurrent API clients.
 
 
+## Development metadata and sampling
+
+These additions are available on `develop` starting with `0.1.0.9001`, not in the
+published `v0.1.0` tag. Install with `ref = "develop"` to try them.
+
+### Expanded observation metadata
+
+Photo reports now retain `faves_count`, `identifications_count`,
+`identification_agreements`, `identification_disagreements`,
+`community_taxon_id`, `observer_id`, `upload_application_id`,
+`upload_application_name`, `tags_json`, and `metadata_fetched_at_utc`.
+Missing values mean the response did not supply the information. Observation
+metadata repeats across photos of the same observation; deduplicate by
+observation ID before calculating observation totals. Favorites reflect
+engagement, not verified identification accuracy.
+
+Set `include_identifications = TRUE` to retain identification records in
+`identifications_json`. Records can contain identifier, taxon, current/withdrawn
+state, category, and date information; available fields vary by API version.
+Agreement counters are API-provided metrics, not a new confidence score or a
+guarantee that an identification is correct. Taxon-specific identifier activity
+thresholds and minimum agreement rules are not yet implemented.
+
+```{r, eval=FALSE}
+candidates <- find_inat_photos(
+  user_id = "ghuertaramos", maxresults = 10,
+  include_identifications = TRUE
+)
+```
+
+`user_id` selects observations made by that observer. It does not mean that
+the observer identified every record or owns every attached photo. Identifier
+search is a different filter and its support must be checked for the API version.
+
+### Experimental API v2 discovery
+
+```{r, eval=FALSE}
+candidates <- find_inat_photos(
+  user_id = "ghuertaramos", maxresults = 10,
+  api_version = "v2", include_identifications = TRUE
+)
+```
+
+V1 remains the default. V2 observation requests use explicit field selection,
+including nested photo fields needed by the download workflow. Taxon-name
+validation still uses v1. This is not a blanket migration of every endpoint.
+Additional API filters are not interchangeable across versions; unsupported
+parameters may fail rather than being silently converted. Reserved `fields`
+and pagination controls cannot be overridden.
+
+### Photo-page metadata and EXIF
+
+The photographed subject's observation date/location, the submission application,
+and the camera's original EXIF are different sources of information. iNaturalist
+stores photo metadata separately; served image files are not a reliable way to
+recover the metadata shown on the website. Its current photo helper restricts
+metadata visible to logged-out visitors, and the v2 photo schema does not expose
+a general EXIF field. See the upstream
+[photo helper](https://github.com/inaturalist/inaturalist/blob/main/app/helpers/photos_helper.rb)
+and [v2 photo schema](https://github.com/inaturalist/iNaturalistAPI/blob/main/openapi/schema/response/photo.js).
+
+The optional helper reads only publicly visible photo-page metadata. It does not
+authenticate, recover removed EXIF, or read local image files. Most camera fields
+may be unavailable even when visible in your logged-in browser. It requires
+`xml2` only when used, makes one paced website request per unique photo, and
+records errors individually. Website layout changes can affect the parser.
+
+```{r, eval=FALSE}
+install.packages("xml2") # optional dependency for photo-page metadata
+selected <- candidates[candidates$status == "planned", ]
+photo_metadata <- fetch_photo_metadata(selected)
+data.table::fwrite(photo_metadata, "photo_metadata.csv")
+# The same helper accepts a download report or a vector of photo IDs.
+
+report <- download_inat_photos(
+  user_id = "ghuertaramos", maxresults = 2, exif = TRUE
+)
+attr(report, "photo_metadata")
+```
+
+`exif = TRUE` attaches the table and writes a separate `_photo_metadata.csv`
+beside the manifest when CSV writing is enabled. This also works with a preview.
+Only planned, successfully downloaded, or skipped-existing photos are requested.
+`metadata_status = "not_publicly_available"` does not mean the original photo
+lacked EXIF. `metadata_json` preserves public field/value pairs without guessing
+units or treating photo-page data as embedded file EXIF. Metadata helper request
+counts and elapsed time are in its `request_summary` attribute; they are separate
+from the observation API and image-transfer totals in the main run log.
+
+### Query filters, quotas, and random selection
+
+For `user_id = "ghuertaramos", maxresults = 1000`, the observer/date/quality and
+other supported API filters constrain the server query first. The package then
+checks individual photo licenses and download outcomes locally, requesting more
+observations as needed until 1,000 qualify or the search/budget ends. The target
+counts observations, not image files.
+
+The default selection walks **ascending observation IDs**, not the latest
+observations or observed-date order. This is now recorded as `selection_order`
+in the run log. Filtering a completed 1,000-observation report afterwards can
+reduce it below 1,000; those external filters do not automatically trigger top-up.
+
+V2 documents a `random` server sort, but this workflow does not use it: the ID
+cursor relies on ordered pages. Repeated random pages with an ID cursor are not
+a defensible uniform sample of the full eligible dataset.
+
+Use the new helper to sample **observations from a saved finite preview**:
+
+```{r, eval=FALSE}
+pool <- find_inat_photos(
+  user_id = "ghuertaramos", maxresults = 5000,
+  photo_license = "wikicommons", write_csv = FALSE
+)
+sampled <- sample_inat_photos(pool, n = 1000, seed = 42)
+attr(sampled, "sampling_summary")
+data.table::fwrite(pool, "candidate_pool.csv")
+data.table::fwrite(sampled, "sampled_photos.csv")
+```
+
+This selects up to 1,000 distinct observations per species/request label from
+planned rows, retains all planned photos of selected observations, and restores
+the caller's random-number state. It does not download images. A preview with
+`photos = "first"` plans one photo per observation; `photos = "all"` retains
+all eligible planned photos without giving multi-photo observations extra chances
+of selection. The first 5,000 eligible observations are a restricted sampling
+frame, not all matching iNaturalist observations. A seed does not reproduce
+changing live data: preserve the candidate pool and selected IDs.
+
+To transfer this exact selection, use `download_photos(sampled, ...)` as in the
+low-level workflow above, then join its results to saved candidate metadata.
+That transfer does not automatically replace failed observations or write the
+full high-level manifest. Calling `download_inat_photos()` again would run a new
+query and would not preserve the sample. Full-database seeded sampling with
+automatic top-up remains future work.
+
 ## Use with an AI assistant
 
 The optional `inatimgr` skill translates natural-language requests into calls to

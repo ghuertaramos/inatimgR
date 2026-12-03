@@ -6,7 +6,7 @@ INAT_API_BASE <- "https://api.inaturalist.org/v1"
 
 
 #' @keywords internal
-.inat_build_url <- function(path, query) {
+.inat_build_url <- function(path, query, api_version = "v1") {
   stopifnot(is.list(query))
   query <- query[!vapply(query, is.null, logical(1))]
   
@@ -30,15 +30,15 @@ INAT_API_BASE <- "https://api.inaturalist.org/v1"
   }
   
   qs <- paste(parts, collapse = "&")
-  base <- paste0(INAT_API_BASE, "/", sub("^/+", "", path))
+  base <- paste0(sub("/v1$", paste0("/", api_version), INAT_API_BASE), "/", sub("^/+", "", path))
   if (nzchar(qs)) paste0(base, "?", qs) else base
 }
 
 #' @keywords internal
 .inat_get_json <- function(path, query = list(),
                            timeout = 60, connect_timeout = 10,
-                           user_agent = "inatimgR (R package)") {
-  url <- .inat_build_url(path, query)
+                           user_agent = "inatimgR (R package)", api_version = "v1") {
+  url <- .inat_build_url(path, query, api_version)
   
   h <- curl::new_handle()
   curl::handle_setopt(h,
@@ -59,7 +59,7 @@ INAT_API_BASE <- "https://api.inaturalist.org/v1"
 }
 
 #' @keywords internal
-.inat_obs_to_photo_rows <- function(results, request_label = NA_character_) {
+.inat_obs_to_photo_rows <- function(results, request_label = NA_character_, include_identifications = FALSE) {
   data.table::rbindlist(lapply(results, function(o) {
     
     obs_id <- as.integer(o$id %||% NA_integer_)
@@ -95,6 +95,17 @@ INAT_API_BASE <- "https://api.inaturalist.org/v1"
         photo_attribution      = as.character(ph$attribution %||% NA_character_),
         original_width         = as.numeric(ph$original_dimensions$width %||% NA_real_),
         original_height        = as.numeric(ph$original_dimensions$height %||% NA_real_),
+        faves_count            = as.numeric(o$faves_count %||% NA_real_),
+        identifications_count  = as.numeric(o$identifications_count %||% NA_real_),
+        identification_agreements = as.numeric(o$num_identification_agreements %||% NA_real_),
+        identification_disagreements = as.numeric(o$num_identification_disagreements %||% NA_real_),
+        community_taxon_id     = as.numeric(o$community_taxon_id %||% o$community_taxon$id %||% NA_real_),
+        observer_id            = as.numeric(o$user$id %||% NA_real_),
+        upload_application_id  = as.numeric(o$oauth_application_id %||% o$application$id %||% NA_real_),
+        upload_application_name = as.character(o$application$name %||% NA_character_),
+        tags_json              = as.character(jsonlite::toJSON(o$tags %||% list(), auto_unbox = FALSE)),
+        identifications_json   = if (include_identifications) as.character(jsonlite::toJSON(o$identifications %||% list(), auto_unbox = TRUE)) else NA_character_,
+        metadata_fetched_at_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
         observation_uuid       = as.character(o$uuid %||% NA_character_),
         observed_on            = as.character(o$observed_on %||% NA_character_),
         longitude              = coordinates[1],

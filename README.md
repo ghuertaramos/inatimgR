@@ -160,6 +160,12 @@ are covered in the [usage guide](vignettes/getting-started.md).
 
 ## Outputs
 
+On `develop`, reports also include favorites, identification/agreement counts,
+observer IDs, upload application information when returned, and tags. Full
+identification records are optional (`include_identifications = TRUE`).
+Experimental API v2 discovery, public photo metadata, and sampling from a finite
+preview are described in the [guide](vignettes/getting-started.md#development-metadata-and-sampling).
+
 The photo manifest records observation/photo IDs, dates, available coordinates,
 source URLs, licenses, attribution, paths, status, and checksums. A separate run
 log records query settings, counts, elapsed time, and downloaded/existing bytes.

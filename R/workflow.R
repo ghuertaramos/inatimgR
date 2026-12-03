@@ -28,6 +28,10 @@
 #' @param progress Show query messages and observation-level progress (default TRUE).
 #' @param name_format Optional vector of filename fields: author, id (photo ID),
 #'   observation_id, date (observed date), species, license, size. Photo ID is appended if omitted.
+#' @param api_version v1 (default) or v2 (experimental observation discovery).
+#' @param include_identifications Export full identification records as JSON.
+#' @param exif Fetch publicly visible photo-page metadata into a separate table
+#'   attached as photo_metadata; requires optional xml2 and extra website requests.
 #' @param ... Additional named API filters. Pagination controls cannot be overridden.
 #' @return Invisible photo-level data.table with individual photo metadata and
 #'   statuses. Attributes run_summary and run_totals contain query and run metrics.
@@ -56,7 +60,12 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
     source = c("opendata", "static"), project_id = NULL, user_id = NULL,
     place_id = NULL, taxon_id = NULL, date_from = NULL, date_to = NULL,
     sleep_s = 1, max_requests = 1000, run_log_path = NULL,
-    progress = TRUE, name_format = NULL, ...) {
+    progress = TRUE, name_format = NULL, api_version = c("v1", "v2"),
+    include_identifications = FALSE, exif = FALSE, ...) {
+  api_version <- match.arg(api_version)
+  for (flag in list(include_identifications, exif))
+    if (!is.logical(flag) || length(flag) != 1L || is.na(flag)) stop("Metadata options must be TRUE or FALSE.")
+  if (exif && !requireNamespace("xml2", quietly = TRUE)) stop("Install xml2 to fetch photo-page metadata.")
   photos <- match.arg(photos)
   source <- match.arg(source)
   size <- match.arg(tolower(size), VALID_SIZES)
@@ -81,7 +90,7 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
   if (length(extra) && (is.null(names(extra)) || any(!nzchar(names(extra))) || anyDuplicated(names(extra))))
     stop("Additional API filters must have unique names.")
   reserved <- c("page", "per_page", "order", "order_by", "id_above", "photos",
-                "photo_license", "photo_licensed", "quality_grade", "geo")
+                "photo_license", "photo_licensed", "quality_grade", "geo", "fields")
   if (any(names(extra) %in% reserved)) stop("Use the explicit arguments; pagination controls are reserved.")
   q <- list(q = query, taxon_id = taxon_id, project_id = project_id,
             user_id = user_id, place_id = place_id, year = year, month = month,
@@ -132,7 +141,10 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
   request <- function(path, params) {
     if (!is.null(last_request)) Sys.sleep(max(0, sleep_s - as.numeric(difftime(Sys.time(), last_request, units = "secs"))))
     last_request <<- Sys.time()
-    .inat_get_json(path, params, timeout, connect_timeout)
+    if (api_version == "v2" && path == "observations") {
+      params$fields <- .inat_v2_fields(include_identifications)
+      .inat_get_json(path, params, timeout, connect_timeout, api_version = "v2")
+    } else .inat_get_json(path, params, timeout, connect_timeout)
   }
   version <- tryCatch(as.character(utils::packageVersion("inatimgR")), error = function(e) "development")
   utc <- function(time) format(time, "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC")
@@ -158,6 +170,8 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
       photos_failed = sum(processed$status == "error"),
       photos_excluded_license = sum(processed$status == "excluded_license"),
       photos_planned = sum(processed$status == "planned"),
+      api_version_requested = api_version, include_identifications = include_identifications,
+      exif_requested = exif, selection_order = "observation_id_ascending",
       mode = if (download) "download" else "plan", source = source, photo_mode = photos,
       requested_size = size, overwrite = overwrite,
       name_format_requested = if (is.null(name_format)) "default" else paste(name_format, collapse = ","),
@@ -224,7 +238,7 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
         key <- as.character(o$id)
         if (key %in% seen) next
         seen <- c(seen, key); examined <- examined + 1L
-        dt <- .inat_obs_to_photo_rows(list(o), request_label = tx)
+        dt <- .inat_obs_to_photo_rows(list(o), request_label = tx, include_identifications = include_identifications)
         if (!nrow(dt)) next
         dt <- unique(dt, by = "photo_id")
         accepted <- FALSE
@@ -306,6 +320,14 @@ download_inat_photos <- function(taxon_name = NULL, query = NULL,
   attr(out, "run_summary") <- summary
   attr(out, "run_totals") <- list(elapsed_seconds = as.numeric(difftime(Sys.time(), run_started, units = "secs")),
     bytes_downloaded = sum(summary$bytes_downloaded), bytes_existing = sum(summary$bytes_existing), destination = dest_dir)
+  if (exif) {
+    selected <- out[out$status %in% c("ok", "skipped", "planned"), ]
+    photo_metadata <- fetch_photo_metadata(selected, sleep_s = sleep_s, timeout = timeout,
+      connect_timeout = connect_timeout, progress = progress)
+    attr(out, "photo_metadata") <- photo_metadata
+    if (isTRUE(write_csv)) data.table::fwrite(photo_metadata,
+      paste0(tools::file_path_sans_ext(csv_path), "_photo_metadata.csv"))
+  }
   invisible(out)
 }
 

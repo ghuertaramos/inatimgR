@@ -2,6 +2,15 @@
 
 Target the API documented by inatimgR 0.1.0; check the installed version's help when it differs.
 
+Development versions from 0.1.0.9001 add optional `api_version = "v2"`,
+`include_identifications = TRUE`, `fetch_photo_metadata()` / `exif = TRUE`,
+and `sample_inat_photos(pool, n, seed)`. Inspect installed help first. V1
+remains default. Photo-page metadata is public-only, may be absent, and is not
+embedded-file EXIF. Sampling is from planned observations in a saved finite
+preview, not from the full database; all-photo observations get one sampling
+chance. Preserve the pool and selected IDs; the high-level downloader does not
+consume a saved sample. Identification counts are not accuracy guarantees.
+
 | Request | R argument or behavior |
 | --- | --- |
 | Species or several species | `taxon_name = "Ipomoea hederifolia"` or a character vector |
