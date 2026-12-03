@@ -6,7 +6,25 @@
 \usage{
 opendata_photo_url(photo_id, size = "large", ext = "jpg")
 }
-\description{
-https://inaturalist-open-data.s3.amazonaws.com/photos/{photo_id}/{size}.{ext}
+\arguments{
+\item{photo_id}{Numeric vector of iNaturalist photo IDs.}
+
+\item{size}{Image version: square, thumb, small, medium, large, or original.}
+
+\item{ext}{File extension, length one or matching photo_id.}
 }
-\keyword{internal}
+\value{
+Character vector of AWS image URLs. Availability is not checked.
+}
+\description{
+Construct URLs from photo IDs without making network requests.
+}
+\examples{
+opendata_photo_url(c(123, 456), size = "medium", ext = "jpg")
+}
+\seealso{
+\code{\link[=download_photos]{download_photos()}}, \code{\link[=photo_id_from_url]{photo_id_from_url()}}
+}
+\author{
+Guillermo Huerta Ramos
+}

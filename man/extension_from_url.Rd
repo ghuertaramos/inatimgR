@@ -16,3 +16,12 @@ Character vector of extensions, NA if not parsable.
 Strips any query string and returns the lowercase extension (e.g. "jpg",
 "jpeg", "png").
 }
+\examples{
+extension_from_url("https://static.inaturalist.org/photos/123/large.jpg?1")
+}
+\seealso{
+\code{\link[=photo_id_from_url]{photo_id_from_url()}}
+}
+\author{
+Guillermo Huerta Ramos
+}

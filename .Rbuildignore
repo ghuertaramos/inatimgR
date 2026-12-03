@@ -13,3 +13,13 @@
 ^vignettes/getting-started\.md$
 ^tools$
 ^CITATION\.cff$
+^\.private$
+^\.Renviron$
+^\.env($|\.)
+^CONTRIBUTING\.md$
+^\.Rprofile$
+^\.aws$
+^\.codex$
+^credentials\.json$
+^.*\.(pem|key)$
+^LICENSE\.md$

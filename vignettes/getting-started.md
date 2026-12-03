@@ -423,3 +423,30 @@ separate reports. For an initial single preview call containing all
 taxa, progress/limits are centrally coordinated; for separate calls
 above, rate timing resets, so the example spaces calls by at least a
 second. A central scheduler is needed for concurrent API clients.
+
+## Installation prompts and local documentation preview
+
+`remotes::install_github()` may ask whether to update dependencies.
+Answer the update prompt first, then wait for the normal R prompt before
+entering another command. To skip optional dependency upgrades, pass
+`upgrade = "never"`; this is an option of remotes, not an inatimgR
+setting. On Windows, restart R before updating a loaded package such as
+curl, whose DLL may be locked.
+
+To rebuild this guide locally without downloading images:
+
+``` r
+dir.create("downloads/vignette-preview", recursive = TRUE, showWarnings = FALSE)
+html <- rmarkdown::render(
+  "vignettes/getting-started.Rmd",
+  output_format = "html_vignette",
+  output_dir = "downloads/vignette-preview"
+)
+utils::browseURL(normalizePath(html))
+```
+
+These commands require the repository as the working directory and
+installed knitr/rmarkdown. All guide chunks have eval=FALSE; rendering
+is not a live API/download test. For installed documentation, use
+`vignette("getting-started", package = "inatimgR")` after installing
+with `build_vignettes = TRUE`.

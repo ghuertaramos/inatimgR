@@ -27,3 +27,15 @@ Follows iNaturalist Open Dataset attribution guidance:
 \item Other CC: "© name or login, some rights reserved (license abbreviation)"
 }
 }
+\details{
+Missing license codes are not treated as permission to reuse an image.
+}
+\examples{
+attribution(observer_login = "example_observer", license_code = "cc-by")
+}
+\seealso{
+\code{\link[=download_inat_photos]{download_inat_photos()}}
+}
+\author{
+Guillermo Huerta Ramos
+}

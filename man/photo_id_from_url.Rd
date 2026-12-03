@@ -17,3 +17,12 @@ Works for both static.iNaturalist and Open Data URLs, e.g.:
 https://static.inaturalist.org/photos/71002344/large.jpg?1581761020
 https://inaturalist-open-data.s3.amazonaws.com/photos/71002344/large.jpg
 }
+\examples{
+photo_id_from_url("https://static.inaturalist.org/photos/123/large.jpg")
+}
+\seealso{
+\code{\link[=extension_from_url]{extension_from_url()}}, \code{\link[=opendata_photo_url]{opendata_photo_url()}}
+}
+\author{
+Guillermo Huerta Ramos
+}

@@ -10,15 +10,25 @@ find_inat_photos(...)
 \item{...}{Arguments to download_inat_photos, except download.}
 }
 \value{
-Invisible photo-level data.table with run_summary attribute.
+Invisible photo-level data.table with run_summary and run_totals attributes.
 }
 \description{
 Convenience wrapper around download_inat_photos with download = FALSE.
 Candidates have not been verified for remote file availability. The observation
 quota and individual photo license rules are the same as the main workflow.
 }
+\details{
+Rows include planned, excluded, and unselected photos. Filter status
+to planned for the selected images. No remote file availability is verified.
+}
 \examples{
 \dontrun{
 candidates <- find_inat_photos(taxon_name = "Ipomoea purpurea", maxresults = 10)
 }
+}
+\seealso{
+\code{\link[=download_inat_photos]{download_inat_photos()}} for the complete argument reference.
+}
+\author{
+Guillermo Huerta Ramos
 }

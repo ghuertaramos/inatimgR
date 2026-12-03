@@ -103,9 +103,34 @@ observation_id, date (observed date), species, license, size. Photo ID is append
 \item{...}{Additional named API filters. Pagination controls cannot be overridden.}
 }
 \value{
-Invisible photo-level data.table, with a run_summary attribute.
+Invisible photo-level data.table with individual photo metadata and
+statuses. Attributes run_summary and run_totals contain query and run metrics.
 }
 \description{
 Uses the public v1 API for discovery and AWS Open Data by default for files.
 Each photo is checked independently against the requested licenses.
+}
+\details{
+Counts refer to successful observations per requested taxon, not API
+rows or image files. first tries the first eligible photo and subsequent ones
+on failure; all attempts each eligible photo from those observations.
+Name checks never substitute fuzzy matches or synonyms. The default source
+is AWS Open Data. Discovery still uses the iNaturalist API.
+See vignette("getting-started", package = "inatimgR") for examples and limits.
+}
+\examples{
+\dontrun{
+report <- download_inat_photos(taxon_name = "Ipomoea hederifolia", maxresults = 10)
+attr(report, "run_summary")
+}
+}
+\references{
+iNaturalist API recommended practices:
+\url{https://www.inaturalist.org/pages/api+recommended+practices}.
+}
+\seealso{
+\code{\link[=find_inat_photos]{find_inat_photos()}}, \code{\link[=download_photos]{download_photos()}}
+}
+\author{
+Guillermo Huerta Ramos
 }

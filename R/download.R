@@ -49,6 +49,7 @@ normalize_ext_vec <- function(ext, n, default = "jpg") {
 #'   https://static.inaturalist.org/photos/{photo_id}/{size}.{ext}
 #'
 #' @keywords internal
+#' @noRd
 static_photo_url <- function(photo_id, size = "large", ext = "jpg") {
   size <- match.arg(tolower(size), VALID_SIZES)
   
@@ -62,9 +63,16 @@ static_photo_url <- function(photo_id, size = "large", ext = "jpg") {
 
 #' Build an iNaturalist Open Data image URL
 #'
-#'   https://inaturalist-open-data.s3.amazonaws.com/photos/{photo_id}/{size}.{ext}
-#'
-#' @keywords internal
+#' Construct URLs from photo IDs without making network requests.
+#' @param photo_id Numeric vector of iNaturalist photo IDs.
+#' @param size Image version: square, thumb, small, medium, large, or original.
+#' @param ext File extension, length one or matching photo_id.
+#' @return Character vector of AWS image URLs. Availability is not checked.
+#' @author Guillermo Huerta Ramos
+#' @seealso [download_photos()], [photo_id_from_url()]
+#' @examples
+#' opendata_photo_url(c(123, 456), size = "medium", ext = "jpg")
+#' @export
 opendata_photo_url <- function(photo_id, size = "large", ext = "jpg") {
   size <- match.arg(tolower(size), VALID_SIZES)
   
@@ -86,6 +94,11 @@ opendata_photo_url <- function(photo_id, size = "large", ext = "jpg") {
 #' @param observer_login Character vector of observer logins/handles (may contain NA).
 #' @param license_code Character vector of license codes (e.g. 'cc0','cc-by','cc-by-nc').
 #' @return Character vector of attribution strings.
+#' @author Guillermo Huerta Ramos
+#' @details Missing license codes are not treated as permission to reuse an image.
+#' @seealso [download_inat_photos()]
+#' @examples
+#' attribution(observer_login = "example_observer", license_code = "cc-by")
 #' @export
 attribution <- function(observer_name  = NA_character_,
                         observer_login = NA_character_,
@@ -142,6 +155,13 @@ attribution <- function(observer_name  = NA_character_,
 #' @param photo_ids Optional numeric vector of photo_ids to keep.
 #' @param limit Optional integer; return only the first N rows after filtering.
 #' @return Filtered data.table with at least photo_id and extension.
+#' @author Guillermo Huerta Ramos
+#' @details This filters photo rows, not observation quotas. It makes no requests.
+#' @seealso [find_inat_photos()], [download_photos()]
+#' @examples
+#' photos <- data.table::data.table(photo_id = c(1, 2), extension = "jpg",
+#'                                  license_code = c("cc0", "cc-by-nc"))
+#' filter_photos(photos, licenses = "cc0")
 #' @export
 filter_photos <- function(photos,
                           licenses  = NULL,
@@ -205,6 +225,16 @@ filter_photos <- function(photos,
 #' @param progress Logical; show download progress.
 #' @return data.table with columns: photo_id, size, ext, url, path, status
 #'   plus file_stem if provided.
+#' @author Guillermo Huerta Ramos
+#' @details This low-level function does not discover observations, apply license
+#'   filters, or write a manifest. Preserve candidate metadata alongside its return
+#'   value. Existing nonempty files are skipped unless overwrite is TRUE.
+#' @seealso [download_inat_photos()], [find_inat_photos()], [filter_photos()]
+#' @examples
+#' \dontrun{
+#' candidates <- find_inat_photos(taxon_name = "Ipomoea purpurea", maxresults = 5)
+#' files <- download_photos(candidates[status == "planned"], dest_dir = "images")
+#' }
 #' @export
 download_photos <- function(photos,
                             dest_dir        = "downloads",

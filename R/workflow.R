@@ -29,7 +29,23 @@
 #' @param name_format Optional vector of filename fields: author, id (photo ID),
 #'   observation_id, date (observed date), species, license, size. Photo ID is appended if omitted.
 #' @param ... Additional named API filters. Pagination controls cannot be overridden.
-#' @return Invisible photo-level data.table, with a run_summary attribute.
+#' @return Invisible photo-level data.table with individual photo metadata and
+#'   statuses. Attributes run_summary and run_totals contain query and run metrics.
+#' @author Guillermo Huerta Ramos
+#' @details Counts refer to successful observations per requested taxon, not API
+#'   rows or image files. first tries the first eligible photo and subsequent ones
+#'   on failure; all attempts each eligible photo from those observations.
+#'   Name checks never substitute fuzzy matches or synonyms. The default source
+#'   is AWS Open Data. Discovery still uses the iNaturalist API.
+#'   See vignette("getting-started", package = "inatimgR") for examples and limits.
+#' @seealso [find_inat_photos()], [download_photos()]
+#' @references iNaturalist API recommended practices:
+#'   \url{https://www.inaturalist.org/pages/api+recommended+practices}.
+#' @examples
+#' \dontrun{
+#' report <- download_inat_photos(taxon_name = "Ipomoea hederifolia", maxresults = 10)
+#' attr(report, "run_summary")
+#' }
 #' @export
 download_inat_photos <- function(taxon_name = NULL, query = NULL,
     photo_license = "open", quality = "research", geo = TRUE,

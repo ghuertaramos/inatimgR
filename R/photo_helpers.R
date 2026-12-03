@@ -6,6 +6,10 @@
 #'
 #' @param urls Character vector of image URLs.
 #' @return Integer vector of photo_id (NA if not parsable).
+#' @author Guillermo Huerta Ramos
+#' @seealso [extension_from_url()], [opendata_photo_url()]
+#' @examples
+#' photo_id_from_url("https://static.inaturalist.org/photos/123/large.jpg")
 #' @export
 photo_id_from_url <- function(urls) {
   if (length(urls) == 0L) return(integer())
@@ -22,6 +26,10 @@ photo_id_from_url <- function(urls) {
 #'
 #' @param urls Character vector of image URLs.
 #' @return Character vector of extensions, NA if not parsable.
+#' @author Guillermo Huerta Ramos
+#' @seealso [photo_id_from_url()]
+#' @examples
+#' extension_from_url("https://static.inaturalist.org/photos/123/large.jpg?1")
 #' @export
 extension_from_url <- function(urls) {
   if (length(urls) == 0L) return(character())

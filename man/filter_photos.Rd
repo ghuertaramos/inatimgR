@@ -23,3 +23,17 @@ Filtered data.table with at least photo_id and extension.
 Works with any table that has \code{photo_id} and \code{extension}. License information
 can be in 'license', 'license_code', or 'photo_license'.
 }
+\details{
+This filters photo rows, not observation quotas. It makes no requests.
+}
+\examples{
+photos <- data.table::data.table(photo_id = c(1, 2), extension = "jpg",
+                                 license_code = c("cc0", "cc-by-nc"))
+filter_photos(photos, licenses = "cc0")
+}
+\seealso{
+\code{\link[=find_inat_photos]{find_inat_photos()}}, \code{\link[=download_photos]{download_photos()}}
+}
+\author{
+Guillermo Huerta Ramos
+}

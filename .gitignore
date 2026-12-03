@@ -34,3 +34,16 @@ vignettes/*.R
 
 # GitHub-readable guide generated from the package vignette.
 !vignettes/getting-started.md
+
+# Private release notes, credentials, and local environments.
+.private/
+.Renviron
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+.Rprofile
+.aws/
+.codex/

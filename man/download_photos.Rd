@@ -52,4 +52,20 @@ If column \code{file_stem} exists, it is used for output file naming:
 {dest_dir}/{file_stem}.{ext}
 Otherwise defaults to:
 {dest_dir}/{photo_id}_{size}.{ext}
+
+This low-level function does not discover observations, apply license
+filters, or write a manifest. Preserve candidate metadata alongside its return
+value. Existing nonempty files are skipped unless overwrite is TRUE.
+}
+\examples{
+\dontrun{
+candidates <- find_inat_photos(taxon_name = "Ipomoea purpurea", maxresults = 5)
+files <- download_photos(candidates[status == "planned"], dest_dir = "images")
+}
+}
+\seealso{
+\code{\link[=download_inat_photos]{download_inat_photos()}}, \code{\link[=find_inat_photos]{find_inat_photos()}}, \code{\link[=filter_photos]{filter_photos()}}
+}
+\author{
+Guillermo Huerta Ramos
 }
