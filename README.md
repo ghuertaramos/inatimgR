@@ -1,9 +1,15 @@
 # inatimgR
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24797654.svg)](https://doi.org/10.5281/zenodo.24797654)
+[![AI skill](https://img.shields.io/badge/AI%20skill-Claude%20%26%20Codex-8A2BE2.svg)](vignettes/getting-started.md#use-with-an-ai-assistant)
 [![R-CMD-check](https://github.com/ghuertaramos/inatimgR/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/ghuertaramos/inatimgR/actions/workflows/R-CMD-check.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
 [![Status: experimental](https://img.shields.io/badge/status-experimental-orange.svg)](CONTRIBUTING.md)
 [![Usage guide](https://img.shields.io/badge/docs-usage%20guide-blue.svg)](vignettes/getting-started.md)
+
+An R package with an optional **AI skill for Claude and Codex** to turn
+natural-language requests into image queries, previews, and downloads.
+[Set up the skill](vignettes/getting-started.md#use-with-an-ai-assistant).
 
 Download iNaturalist observation images and metadata with filters for species,
 observation quality, photo licenses, dates, and geographic areas. Image files
@@ -14,8 +20,8 @@ The package follows the idea of the earlier
 [Inat_Images script](https://github.com/ghuertaramos/Inat_Images), with a new
 implementation. It adds reusable R functions, candidate previews, observation
 quotas after filtering, multiple-photo options, progress reporting, and logs
-with individual photo properties. Version 0.1.0 is prepared for the first public
-release; it has not been published yet. Ongoing development uses `develop`.
+with individual photo properties. Version [0.1.0](https://github.com/ghuertaramos/inatimgR/releases/tag/v0.1.0)
+is available as an initial public pre-release. Ongoing development uses `develop`.
 
 ## 1. Install
 
@@ -27,7 +33,7 @@ library(inatimgR)
 
 `main` contains the release source. To try ongoing changes, install with
 `remotes::install_github("ghuertaramos/inatimgR", ref = "develop")`.
-Published releases will have fixed version tags, starting with `v0.1.0`.
+For a fixed version, install with `ref = "v0.1.0"`.
 
 ## 2. Preview observations
 
