@@ -1,0 +1,4 @@
+interface:
+  display_name: "inatimgR"
+  short_description: "Preview and download iNaturalist photos in R"
+  default_prompt: "Use $inatimgr to preview iNaturalist photos with my filters and download the selected observations when requested."

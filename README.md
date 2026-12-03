@@ -175,6 +175,20 @@ Queries are paced to respect API usage guidance. See
 and [media reuse guidance](https://help.inaturalist.org/en/support/solutions/articles/151000169918).
 Annotations apply to observations and may not describe what every photo shows.
 
+## Use with an AI assistant
+
+The optional [inatimgR skill](inst/skills/inatimgr/SKILL.md) helps an assistant
+turn a request into package filters, preview candidates, and interpret download
+logs. For example:
+
+> Preview 100 observations each of Ipomoea hederifolia and Ipomoea purpurea
+> from 2025, with Wikimedia-compatible photo licenses and medium-sized images.
+
+The same skill folder can be used in Claude Code and Codex. ChatGPT skill
+installation depends on the product and account. The assistant needs access to
+R and the package to execute downloads; otherwise it can provide R commands.
+See [setup and examples](vignettes/getting-started.md#use-with-an-ai-assistant).
+
 ## Documentation and contributions
 
 Read the [full guide](vignettes/getting-started.md), use

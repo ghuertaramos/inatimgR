@@ -424,6 +424,93 @@ taxa, progress/limits are centrally coordinated; for separate calls
 above, rate timing resets, so the example spaces calls by at least a
 second. A central scheduler is needed for concurrent API clients.
 
+## Use with an AI assistant
+
+The optional `inatimgr` skill translates natural-language requests into
+calls to the package. It contains instructions and an argument
+reference, not a trained model or a separate downloader. R, inatimgR,
+network access, and a writable destination are needed to execute
+downloads. Without these, an assistant can still prepare a script for
+you to run.
+
+The versioned source is `inst/skills/inatimgr/` in this repository.
+Installed R packages include the folder at
+`system.file("skills", "inatimgr", package = "inatimgR")`. Installing
+the R package does not activate an assistant skill.
+
+### Claude Code and Codex
+
+Copy the **whole folder**, including `references/` and `agents/`, into
+the appropriate skill directory in the project where you want to use it:
+
+| Assistant | Project location | Explicit invocation |
+|----|----|----|
+| Claude Code | `.claude/skills/inatimgr/` | `/inatimgr` followed by your request |
+| Codex | `.agents/skills/inatimgr/` | `$inatimgr` followed by your request |
+
+Both products can also select relevant installed skills automatically.
+Their personal skill directories let you reuse a skill across projects;
+see the [Claude Code
+documentation](https://code.claude.com/docs/en/skills) and [Codex skill
+documentation](https://developers.openai.com/codex/skills).
+
+For example, run this R code from the target project’s root after
+installing an inatimgR version that includes the skill:
+
+``` r
+skill_source <- system.file("skills", "inatimgr", package = "inatimgR")
+# Alternatively, from this repository: skill_source <- "inst/skills/inatimgr"
+stopifnot(dir.exists(skill_source))
+skill_parent <- file.path(".claude", "skills")
+# For Codex instead: skill_parent <- file.path(".agents", "skills")
+skill_target <- file.path(skill_parent, "inatimgr")
+if (dir.exists(skill_target)) stop("A skill already exists here; review it before replacing.")
+dir.create(skill_parent, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.copy(skill_source, skill_parent, recursive = TRUE))
+stopifnot(file.exists(file.path(skill_target, "SKILL.md")))
+```
+
+Copies do not update automatically when the R package changes. Replace
+your copy deliberately when upgrading, and retain any local
+customizations.
+
+### ChatGPT and Claude chat
+
+Where custom skills are supported, use the product’s skill-upload
+interface to import the complete `inatimgr` folder in its accepted
+format. In ChatGPT, this is under **Plugins \> Skills \> Add \> Upload
+from your computer**, when available. Availability and installation
+differ across accounts and products; see [Skills in
+ChatGPT](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)
+and [Claude’s skill
+overview](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview).
+A chat environment may lack R or network access even after loading a
+skill. In that case, ask for commands to run locally. A repository URL
+alone neither installs the skill nor grants access to a private
+repository.
+
+### Example requests
+
+> Preview 100 observations each of Ipomoea hederifolia and Ipomoea
+> purpurea from 2025, with Wikimedia-compatible photo licenses and
+> medium-sized images.
+
+> Download all eligible photos from 20 research-grade observations of
+> Ipomoea hederifolia, using CC0 or CC-BY licenses. Keep the default AWS
+> source.
+
+> Explain why my download stopped below the requested quota, using the
+> run log.
+
+The skill distinguishes observations from photo counts, checks the
+installed API, preserves per-photo licenses, and recommends previews
+before large transfers. A preview-only request does not authorize an
+image download. An explicit download request can proceed without another
+confirmation step. The high-level download queries again; a preview is
+not an immutable saved selection. No species names or geographic
+identifiers should be silently substituted. Review the generated filters
+and keep the resulting manifest.
+
 ## Installation prompts and local documentation preview
 
 `remotes::install_github()` may ask whether to update dependencies.

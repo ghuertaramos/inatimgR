@@ -9,5 +9,6 @@ Development version.
 * Query progress, configurable destinations and filename fields.
 * Photo manifests and run logs with timings, checksums, and byte totals.
 * Function help and an extended usage vignette.
+* A portable assistant skill with Claude Code/Codex setup and query examples.
 
 The first stable release has not been published.
