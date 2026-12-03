@@ -5,7 +5,7 @@ title: "inatimgR: Download iNaturalist Images and Metadata"
 authors:
   - family-names: "Huerta Ramos"
     given-names: "Guillermo"
-version: 0.0.1.9000
+version: 0.1.0
 license: MIT
 repository-code: "https://github.com/ghuertaramos/inatimgR"
 url: "https://github.com/ghuertaramos/inatimgR"

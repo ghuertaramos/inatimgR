@@ -14,8 +14,8 @@ The package follows the idea of the earlier
 [Inat_Images script](https://github.com/ghuertaramos/Inat_Images), with a new
 implementation. It adds reusable R functions, candidate previews, observation
 quotas after filtering, multiple-photo options, progress reporting, and logs
-with individual photo properties. The current package is a development version;
-a stable release has not been published.
+with individual photo properties. Version 0.1.0 is prepared for the first public
+release; it has not been published yet. Ongoing development uses `develop`.
 
 ## 1. Install
 
@@ -24,6 +24,10 @@ install.packages("remotes") # if needed
 remotes::install_github("ghuertaramos/inatimgR")
 library(inatimgR)
 ```
+
+`main` contains the release source. To try ongoing changes, install with
+`remotes::install_github("ghuertaramos/inatimgR", ref = "develop")`.
+Published releases will have fixed version tags, starting with `v0.1.0`.
 
 ## 2. Preview observations
 

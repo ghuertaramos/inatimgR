@@ -1,6 +1,6 @@
-# inatimgR 0.0.1.9000
+# inatimgR 0.1.0
 
-Development version.
+First public release prepared; publication is pending.
 
 * Direct iNaturalist API discovery and AWS photo downloads.
 * Candidate previews and qualifying-observation quotas per requested taxon.

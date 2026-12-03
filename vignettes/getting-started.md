@@ -4,6 +4,14 @@ Using inatimgR: functions, filters, downloads, and logs
 Functions, filters, photo selection, and download reports. Examples make
 live requests when run; they are not executed when the guide is built.
 
+`main` holds reviewed release source; `develop` holds ongoing changes.
+The first public release is prepared as `0.1.0`, with tag `v0.1.0` to be
+created when published. Development then uses `0.1.0.9000`. Install a
+published version tag for reproducibility, or use `ref = "develop"` to
+test ongoing work. See [the contribution
+guide](https://github.com/ghuertaramos/inatimgR/blob/main/CONTRIBUTING.md)
+for the version and branch policy.
+
 When working from the repository, use `devtools::load_all(".")` to load
 the current code, or reinstall the local package before using
 `library(inatimgR)`. An already installed older version will not have

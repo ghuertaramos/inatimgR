@@ -1,6 +1,6 @@
 # Arguments and workflow
 
-Target the API documented by inatimgR 0.0.1.9000; check the installed version's help when it differs.
+Target the API documented by inatimgR 0.1.0; check the installed version's help when it differs.
 
 | Request | R argument or behavior |
 | --- | --- |

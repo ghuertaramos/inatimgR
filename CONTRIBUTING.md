@@ -12,7 +12,9 @@ Check existing issues before opening a duplicate.
 
 ## Pull requests
 
-1. Start from current `main` and create a focused feature/fix branch.
+1. Start from current `develop` and create a focused feature/fix branch.
+   Target `develop` in routine pull requests. Changes to `main` are for release
+   preparation and explicitly agreed release fixes.
 2. Explain the user-visible problem and resulting behavior in the PR.
 3. Add meaningful offline tests for changed behavior. Tests must not call the
    live API or download remote images during automated checks.
@@ -48,8 +50,9 @@ for a small manual API/AWS smoke test before a release.
 
 | Channel | Reference | Version | Intended use |
 | --- | --- | --- | --- |
-| Development | `main` | Current `0.0.1.9000` | Testing and ongoing changes |
-| Stable | A version tag and GitHub release | First release planned as `0.1.0` | Reproducible use |
+| Development | `develop` | `0.1.0.9000` after preparing the first release | Testing and ongoing changes |
+| Release source | `main` | `0.1.0` prepared for the first release | Reviewed release source |
+| Published release | A version tag and GitHub release | First tag planned as `v0.1.0` | Reproducible use |
 
 No stable release currently exists. A tag such as `v0.1.0` must only be created
 after the corresponding source and metadata have passed release checks. Do not
@@ -59,7 +62,7 @@ move an existing version tag to different code. A maintenance branch such as
 Development installation:
 
 ```r
-remotes::install_github("ghuertaramos/inatimgR", ref = "main", upgrade = "never")
+remotes::install_github("ghuertaramos/inatimgR", ref = "develop", upgrade = "never")
 ```
 
 After the first release exists, a reproducible installation would use its tag:
@@ -102,8 +105,37 @@ The extended guide is `vignettes/getting-started.Rmd`. Run
 5. Commit the release source, create its version tag, and publish the GitHub
    release. If Zenodo archiving is enabled, verify the resulting record and DOI.
 6. Record the real DOI in citation metadata; never use a made-up placeholder.
-   Continue development on `main` with a `.9000` development suffix (for example,
+   Continue development on `develop` with a `.9000` development suffix (for example,
    `0.1.0.9000` after releasing `0.1.0`).
 
 Code licensing and photo reuse are separate: the package license does not
 license downloaded photographs or third-party observation records.
+
+## Version policy
+
+The first public release is planned as `0.1.0`, tagged `v0.1.0`. A version in
+DESCRIPTION is not itself a published release. Use `0.1.1` for compatible fixes
+and `0.2.0` for new features or interface changes during the initial `0.x`
+series. Document breaking changes prominently. Reserve `1.0.0` for the point
+at which the public interface has a clear compatibility commitment; after that,
+incompatible interface changes increment the major version.
+
+Development versions use R's fourth-component convention: `0.1.0.9000` sorts
+after `0.1.0` and before `0.1.1`. This is an R convention, not a three-component
+SemVer release. Increment the development component when needed to distinguish
+important changes. Keep DESCRIPTION, citation metadata, and NEWS consistent.
+
+Promote a reviewed release from `develop` to `main`, finalize its release
+version and metadata, run checks, and tag that exact commit. Start the next
+development cycle on `develop`; never move published tags. Fixes made directly
+to `main` must also be incorporated into `develop`.
+
+## Optional live checks
+
+The former `live-validation` branch was a temporary test environment, not a
+release or development channel. Its script is retained as
+`tools/live-validation.R`. Run the **Live API and AWS validation** workflow
+manually in GitHub Actions, selecting the branch to test. It is not triggered
+by normal pushes or pull requests. It makes small real requests and downloads;
+normal package checks remain offline. Once these files are preserved on the
+maintained branches, the old temporary branch can be deleted.
