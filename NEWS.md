@@ -1,3 +1,7 @@
+# inatimgR 0.1.0.9000
+
+Development changes for the next release.
+
 # inatimgR 0.1.0
 
 First public release prepared; publication is pending.

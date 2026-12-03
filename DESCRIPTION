@@ -1,7 +1,7 @@
 Package: inatimgR
 Type: Package
 Title: Download iNaturalist Images and Metadata
-Version: 0.1.0
+Version: 0.1.0.9000
 Authors@R: person(given = "Guillermo", family = "Huerta Ramos", role = c("aut","cre"), email = "ghuertaramos@gmail.com")
 Description: Tools to query iNaturalist observations and download associated photos, with support for iNaturalist Open Data (AWS) and static.iNaturalist sources. Includes filters for license, quality grade, annotations, and basic spatiotemporal constraints. Downloads use HTTPS and do not require AWS credentials.
 License: MIT + file LICENSE
