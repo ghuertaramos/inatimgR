@@ -209,9 +209,9 @@ filter_photos <- function(photos,
 #' - https://static.inaturalist.org (may include non-open licenses)
 #'
 #' If column `file_stem` exists, it is used for output file naming:
-#'   {dest_dir}/{file_stem}.{ext}
+#'   `{dest_dir}/{file_stem}.{ext}`
 #' Otherwise defaults to:
-#'   {dest_dir}/{photo_id}_{size}.{ext}
+#'   `{dest_dir}/{photo_id}_{size}.{ext}`
 #'
 #' @param photos data.table with columns 'photo_id' and 'extension'.
 #'   Optional: 'file_stem' for custom filenames.

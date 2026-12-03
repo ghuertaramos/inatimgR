@@ -49,9 +49,9 @@ Given a table of photo ids and extensions, download images directly from:
 }
 \details{
 If column \code{file_stem} exists, it is used for output file naming:
-{dest_dir}/{file_stem}.{ext}
+\verb{\{dest_dir\}/\{file_stem\}.\{ext\}}
 Otherwise defaults to:
-{dest_dir}/{photo_id}_{size}.{ext}
+\verb{\{dest_dir\}/\{photo_id\}_\{size\}.\{ext\}}
 
 This low-level function does not discover observations, apply license
 filters, or write a manifest. Preserve candidate metadata alongside its return
